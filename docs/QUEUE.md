@@ -157,11 +157,25 @@ scheduled processor is a safety net, not a latency SLA. If a minute-level
 guarantee is required, either pay for a scheduler/worker or accept the honest
 limitation. We do not claim a "$0 always-on worker".
 
-**Operating decision (owner, Round 5): cron-job.org every minute + GitHub
-Actions every five minutes.** Both are free and externally hosted; the daily
-Vercel drain remains a backstop. This is the accepted setup for now. It is
-still outcome **B** — best-effort, no guarantee — because neither external
-service has an SLA that covers Calder. Implemented:
+**Operating decision (owner, Round 5, amended): cron-job.org + GitHub
+Actions, at a cadence the database can afford.** Both are free and externally
+hosted; the daily Vercel drain remains a backstop. This is the accepted setup
+for now.
+
+> **Cadence amendment (production incident).** The original decision was
+> cron-job.org every minute plus GitHub every five minutes. On a database that
+> bills _awake time_ and suspends itself when the allowance runs out, that is
+> self-defeating: a poller more frequent than the provider's idle timeout
+> (5 minutes on the current Free plan) keeps the compute permanently awake —
+> ~180 CU-hours a month against a 100 CU-hour allowance, which kills the
+> database mid-period. **Poll no more often than every 15 minutes** (~60
+> CU-hours) unless the database is on a plan with no compute ceiling. The
+> GitHub workflow now schedules `*/15`; the external clock must match. Live
+> sending is unaffected, because the drain also runs on the request path —
+> what changes is retry/backstop latency, which `docs/RUNBOOK-db-export.md`
+> states plainly rather than pretending otherwise. It is
+> still outcome **B** — best-effort, no guarantee — because neither external
+> service has an SLA that covers Calder. Implemented:
 
 - **Recommended primary clock: cron-job.org**, every minute, `POST
 https://api.calder.click/v1/jobs/process` with

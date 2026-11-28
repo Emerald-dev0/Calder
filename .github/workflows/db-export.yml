@@ -1,0 +1,132 @@
+name: Database export (quota window)
+
+# The Free-plan database suspends its compute when the monthly CU-hour
+# allowance runs out, and a suspended compute refuses every connection —
+# `pg_dump` included (SQLSTATE 53000). Nothing in an application can read
+# around that: the data is intact, it is just not answering.
+#
+# So this workflow does the one thing that cannot be done after the fact: it
+# KNOCKS. Every two hours it tries a dump. While the quota is exhausted it
+# reports "still suspended" and takes no action. The moment a window opens —
+# a support lift, a plan change, or the billing-period reset — the first rerun
+# captures a verified, encrypted copy before the app can burn the fresh
+# allowance again.
+#
+# Why encrypted: this repository is public, and workflow artifacts on a public
+# repository are downloadable by anyone. A raw dump would publish customer
+# addresses, password hashes and session ids. The dump is therefore encrypted
+# with a passphrase held only in a repository secret, and the plaintext never
+# leaves the runner.
+#
+# Required secrets:
+#   EXPORT_DATABASE_URL      Direct (NOT -pooler) Postgres URL. libpq accepts
+#                            `channel_binding=require`, so the URL can be used
+#                            verbatim.
+#   EXPORT_DUMP_PASSPHRASE   Any long random string. Without it the job fails
+#                            rather than uploading anything readable.
+#
+# Restore: see docs/RUNBOOK-db-export.md.
+
+on:
+  schedule:
+    # Off the hour: GitHub's scheduler is busiest at :00 and drops runs there.
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-export
+  cancel-in-progress: false
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Attempt a dump
+        env:
+          EXPORT_DATABASE_URL: ${{ secrets.EXPORT_DATABASE_URL }}
+        run: |
+          set -uo pipefail
+          if [ -z "${EXPORT_DATABASE_URL:-}" ]; then
+            echo "::error::EXPORT_DATABASE_URL is not configured, so this job can never capture a dump."
+            exit 1
+          fi
+
+          pg_dump "$EXPORT_DATABASE_URL" \
+            --no-owner --no-acl --no-tablespaces \
+            --format=custom --file calder-export.dump 2> dump.err
+          status=$?
+
+          if [ "$status" -ne 0 ]; then
+            # The quota refusal is expected while the project is suspended.
+            # It is not a failure of this workflow — it is the answer to the
+            # question it asked.
+            # Both suspensions are possible: compute hours ("exceeded the quota")
+            # and network transfer ("exceeded the data transfer quota"). Both are
+            # a wait, not a defect, so neither is reported as a failure.
+            if grep -qE "exceeded the (data transfer )?quota|insufficient_resources|SQLSTATE 53000|got 402" dump.err; then
+              echo "::notice title=Still suspended::The database refused the connection on quota. No dump exists yet; nothing was uploaded."
+              exit 0
+            fi
+            cat dump.err
+            echo "::error::pg_dump failed for a reason that is not the quota — read the output above."
+            exit 1
+          fi
+
+          echo "EXPORTED=true" >> "$GITHUB_ENV"
+          ls -lh calder-export.dump
+
+      - name: Verify the dump is readable
+        if: env.EXPORTED == 'true'
+        run: |
+          set -euo pipefail
+          # A dump nobody has listed is a file you are hoping about, not a
+          # backup. The table-of-contents must parse and must contain data.
+          pg_restore --list calder-export.dump > dump.list
+          tables=$(grep -c "TABLE DATA" dump.list || true)
+          echo "relations with data in the dump: $tables"
+          if [ "$tables" -lt 1 ]; then
+            echo "::error::The dump parsed but contains no table data — refusing to call this a backup."
+            exit 1
+          fi
+
+      - name: Encrypt before it leaves the runner
+        if: env.EXPORTED == 'true'
+        env:
+          EXPORT_DUMP_PASSPHRASE: ${{ secrets.EXPORT_DUMP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [ -z "${EXPORT_DUMP_PASSPHRASE:-}" ]; then
+            echo "::error::EXPORT_DUMP_PASSPHRASE is not set. Refusing to upload an unencrypted dump of customer data to a public artifact."
+            exit 1
+          fi
+          stamp=$(date -u +%Y%m%dT%H%MZ)
+          # Passphrase through stdin, not argv: arguments are visible in the
+          # process table, and this one decrypts customer data.
+          printf '%s' "$EXPORT_DUMP_PASSPHRASE" | gpg --batch --yes --quiet \
+            --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 \
+            --output "calder-${stamp}.dump.gpg" calder-export.dump
+          sha256sum "calder-${stamp}.dump.gpg" > checksums.txt
+          # Never leave the plaintext behind for a later step to pick up.
+          rm -f calder-export.dump
+          ls -lh "calder-${stamp}.dump.gpg"
+
+      - name: Upload the encrypted dump
+        if: env.EXPORTED == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: db-export
+          path: |
+            calder-*.dump.gpg
+            checksums.txt
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Say what happened
+        if: env.EXPORTED == 'true'
+        run: |
+          echo "::notice title=Dump captured::A verified, encrypted dump was uploaded. Restore steps: docs/RUNBOOK-db-export.md."
