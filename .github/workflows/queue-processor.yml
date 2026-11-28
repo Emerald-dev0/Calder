@@ -2,14 +2,26 @@ name: Queue processor (5-minute backstop)
 
 # HONEST SCOPE: GitHub's scheduled workflows are best-effort. GitHub documents
 # that runs may be delayed or dropped under load, and schedules are disabled
-# after 60 days without repository activity. This is the SECONDARY trigger:
-# cron-job.org runs every minute as the primary $0 clock (docs/QUEUE.md §8).
-# Neither is a hard guarantee; a guarantee needs an always-on worker or a
-# scheduler with an SLA that can page when it fails.
+# after 60 days without repository activity. This is the SECONDARY trigger;
+# the primary clock is external (docs/QUEUE.md §8). Neither is a hard
+# guarantee; a guarantee needs an always-on worker or a scheduler with an SLA
+# that can page when it fails.
+#
+# The cadence is 15 minutes because the database bills awake-time (see the
+# note on the schedule below). If the database ever moves to a plan with no
+# compute ceiling, this can go back to 5 minutes — and the external clock with
+# it.
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    # Every 15 minutes, not every 5: a database that bills awake-time cannot be
+    # woken all day. A poller more frequent than the provider's idle timeout
+    # (5 minutes on the current Free plan) keeps the compute permanently awake,
+    # which is ~180 CU-hours a month against a 100 CU-hour allowance — the
+    # outage this file's owner has already lived through once. At 15 minutes it
+    # is ~60. Live sending is unaffected: the drain also runs on the request
+    # path, so this only sets retry/backstop latency.
+    - cron: "*/15 * * * *"
   workflow_dispatch:
 
 permissions:
