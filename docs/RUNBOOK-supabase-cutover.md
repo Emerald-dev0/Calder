@@ -78,6 +78,16 @@ the direct connection's stand-in, and it is the one to use for `pg_restore`.
 Username is `postgres.<project-ref>`, database is `postgres`. Not `postgres`
 alone, and not your project name.
 
+**Connection budget, which is where a working migration dies two days later.**
+The client opens up to `DB_POOL_MAX` connections per process, and on Vercel
+every concurrent function instance is its own process. At the default of 10, a
+modest traffic spike reaches the project's connection ceiling and produces
+`too many clients already` — which reads like a Supabase outage and is really
+an arithmetic problem. Set `DB_POOL_MAX=1` (or 2) on the serverless apps: the
+transaction pooler is the real pool, and a function holding one connection at a
+time is exactly what it is built for. Long-lived processes — the worker, if it
+runs as a server — can keep a higher value.
+
 ## 4. Restore
 
 ```sh
