@@ -552,6 +552,14 @@ Every PR: secret scan → dependency audit (`node scripts/security-audit.mjs`) �
   at `localhost`/`127.0.0.1`, or still carries a `-pooler` host, so a missing
   secret never shows up as a bare `ECONNREFUSED`.
 
+  **On Supabase the hostname rule inverts.** `db.<ref>.supabase.co` is
+  IPv6-only, which GitHub runners cannot reach, and both pooling modes live
+  behind one hostname — so the migration secret is the **session** pooler,
+  `aws-0-<region>.pooler.supabase.com:5432`, which the guard allows on purpose.
+  The transaction pooler on `6543` is what the guard rejects there, because a
+  DDL statement or an advisory lock cannot outlive a transaction-pooled
+  connection. Full procedure: `docs/RUNBOOK-supabase-cutover.md`.
+
 - [ ] Performance budget thresholds (LCP/CLS/bundle size)
 
 ## Rollback (§19)

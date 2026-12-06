@@ -408,11 +408,37 @@ jobs:
               echo "::error::MIGRATION_DATABASE_URL points at localhost. This job has no database service; it must be the direct production connection string."
               exit 1
               ;;
-            *-pooler.*)
-              echo "::error::MIGRATION_DATABASE_URL uses a pooled host. Migrations take DDL and advisory locks; use the direct host (drop the -pooler segment)."
+            *channel_binding=*)
+              echo "::error::MIGRATION_DATABASE_URL carries channel_binding. The postgres.js driver cannot parse it and times out, which reads like a network failure. Remove the parameter."
               exit 1
               ;;
+            *-pooler.*)
+              # Neon's pooler is transaction-mode only, so migrations must use
+              # its direct host. Supabase ships both modes behind one hostname,
+              # where the session-mode port is the direct connection's stand-in
+              # (its direct host is IPv6-only). Allowing the Supabase host is
+              # not a relaxation: the mode, not the hostname, is what matters,
+              # and the port check below rejects the transaction pooler.
+              case "$DATABASE_URL" in
+                *pooler.supabase.com*) : ;;
+                *)
+                  echo "::error::MIGRATION_DATABASE_URL uses a pooled host. Migrations take DDL and advisory locks; use the direct host (drop the -pooler segment)."
+                  exit 1
+                  ;;
+              esac
+              ;;
           esac
+
+          # The port is the only reliable signal of pooling mode. 6543 is
+          # Supabase's transaction pooler: a lock or a DDL statement cannot
+          # outlive the statement that took it, so migrations fail halfway.
+          hostport="${DATABASE_URL#*://}"
+          hostport="${hostport%%/*}"
+          port="${hostport##*:}"
+          if [ "$port" = "6543" ]; then
+            echo "::error::MIGRATION_DATABASE_URL uses port 6543, the transaction pooler. DDL and advisory locks need the session pooler on 5432."
+            exit 1
+          fi
           echo "MIGRATION_DATABASE_URL is configured"
 
       # db:migrate (tsx src/migrate.ts) is the same runner the operator uses per
