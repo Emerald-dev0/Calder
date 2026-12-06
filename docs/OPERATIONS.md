@@ -178,6 +178,14 @@ Provider capability (this script cannot see a provider console):
   all. It does not: Postgres is the source of truth for accepted mail and the
   drain re-delivers anything Redis lost. Record that decision here.
 
+> **When the provider suspends the database.** A Free-plan compute that runs out
+> of its monthly allowance refuses every connection — `pg_dump` included — and no
+> backup tool in this repository can read around that. The recovery ladder (ask
+> the provider for an export window, flip the plan for an hour, or wait for the
+> billing reset) plus the every-two-hours capture job and the cutover checklist
+> live in `docs/RUNBOOK-db-export.md`. A nightly dump you cannot restore is not
+> a backup; a dump you could not take during an outage is the one that matters.
+
 Targets (provisional, owner approval required):
 
 | Target | Value                                                      | Basis                                                                                           |

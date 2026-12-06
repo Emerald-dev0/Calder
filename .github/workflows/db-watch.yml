@@ -1,0 +1,64 @@
+name: Database watch (daily)
+
+# One question, once a day: is the database answering?
+#
+# A metered Free-plan database suspends its compute when the period's allowance
+# is spent, and only then does anyone notice — usually a customer. `/ready` is
+# the honest probe: it runs `select 1` and reports what came back, where
+# `/health` is deliberately dependency-free and would happily return 200 while
+# the database is dark.
+#
+# Cost: one wake per day, ~0.6 CU-hours per billing period. That is the price of
+# finding out before a customer does — and it is precisely why this is daily and
+# not every five minutes, which would keep the compute permanently awake and
+# cause the outage it is meant to catch.
+#
+# Free plans have no consumption API, so this cannot warn at "80% used". It
+# reports alive or not; the weekly Usage-page check in docs/RUNBOOK-db-budget.md
+# is what catches a drift early.
+
+on:
+  schedule:
+    # Off the hour: GitHub's scheduler drops runs at popular times.
+    - cron: "7 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ask /ready
+        env:
+          API_URL: ${{ vars.CALDER_API_URL || 'https://api.calder.click' }}
+        run: |
+          set -uo pipefail
+          status=$(curl --silent --show-error --max-time 30 \
+            --output ready.json --write-out '%{http_code}' \
+            "$API_URL/ready")
+
+          echo "HTTP $status"
+          cat ready.json
+          echo
+
+          if [ "$status" = "200" ]; then
+            echo "::notice title=Database ok::/ready answered 200."
+            exit 0
+          fi
+
+          # The body carries the redacted provider message, so the annotation can
+          # say WHY rather than just "not ready".
+          if grep -qiE "exceeded the (data transfer )?quota|insufficient_resources|SQLSTATE 53000" ready.json; then
+            echo "::error title=Database suspended on quota::The provider is refusing connections until the billing period resets or the plan changes. Recovery ladder: docs/RUNBOOK-db-export.md"
+            exit 1
+          fi
+
+          echo "::error title=Database not ready::/ready answered $status. Read the body above — this is not necessarily quota, so do not assume it will heal on its own."
+          exit 1

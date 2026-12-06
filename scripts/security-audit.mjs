@@ -32,12 +32,35 @@ const result = spawnSync("pnpm", ["audit", "--json"], {
   maxBuffer: 20 * 1024 * 1024,
 });
 
-let report;
-try {
-  report = JSON.parse(result.stdout || "");
-} catch {
-  console.error("Dependency audit did not return valid JSON.");
-  if (result.stderr) console.error(result.stderr.trim());
+// pnpm may precede the report with a line of its own (a config warning, for
+// instance) on either stream, depending on version and terminal. Parsing from
+// the first `{` keeps that noise from being reported as a broken audit.
+function parseReport(raw) {
+  const start = raw.indexOf("{");
+  if (start === -1) return undefined;
+  try {
+    return JSON.parse(raw.slice(start));
+  } catch {
+    return undefined;
+  }
+}
+
+const report = parseReport(result.stdout || "");
+if (!report) {
+  // "Not JSON" covers two very different failures — the registry answered with
+  // something else (rate limit, error page), or the command never ran — and CI
+  // is the only place with the evidence. Say which, and how it ended.
+  console.error(
+    `Dependency audit did not return a readable report (${result.status ?? `signal ${result.signal}`}).`
+  );
+  if (result.error) console.error(`spawn: ${result.error.message ?? result.error}`);
+  const stdout = (result.stdout || "").trim();
+  const stderr = (result.stderr || "").trim();
+  if (stdout) console.error(`stdout: ${stdout.slice(0, 800)}`);
+  if (stderr) console.error(`stderr: ${stderr.slice(0, 800)}`);
+  console.error(
+    "This is a failed audit request, not an advisory. Re-run the job; if it repeats, the registry's audit endpoint is not answering the runner."
+  );
   process.exit(1);
 }
 
@@ -108,5 +131,7 @@ if (blocking.length > 0) {
 }
 
 if (result.status !== 0) {
-  console.warn("pnpm reported only below-threshold findings; review them against the owner/expiry policy.");
+  console.warn(
+    "pnpm reported only below-threshold findings; review them against the owner/expiry policy."
+  );
 }
