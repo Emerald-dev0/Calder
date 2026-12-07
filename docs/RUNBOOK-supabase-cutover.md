@@ -37,9 +37,28 @@ pg_dump "$NEON_DIRECT_URL" \
   --format=custom --file calder-$(date -u +%Y%m%dT%H%MZ).dump
 ```
 
-Pinned `pg_dump` version: it must be **the same major version or newer** than
-the server. Check with `select version()` first; a 17 dump will not restore
-into a 15 server.
+`pg_dump` must be **the server's major version or newer** — an older client
+refuses to run at all (`aborting because of server version mismatch`), which is
+the behaviour you want but reads like a broken tool. Neon currently runs
+**PostgreSQL 18**, and Ubuntu 24.04 ships client 16, so this is the first thing
+that goes wrong on a fresh machine. Install the matching client from the PGDG
+repository:
+
+```sh
+sudo install -d /usr/share/postgresql-common/pgdg
+sudo curl -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc --fail \
+  https://www.postgresql.org/media/keys/ACCC4CF8.asc
+. /etc/os-release
+sudo sh -c "echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] \
+  https://apt.postgresql.org/pub/repos/apt $VERSION_CODENAME-pgdg main' \
+  > /etc/apt/sources.list.d/pgdg.list"
+sudo apt update && sudo apt install -y postgresql-client-18
+```
+
+`pg_dump` on `PATH` is a wrapper that picks a version for you, and it can pick
+the wrong one. Call the binary you installed by its full path —
+`/usr/lib/postgresql/18/bin/pg_dump` — and confirm with `--version` before
+trusting a silent success.
 
 Verify before you touch Supabase — a dump you have not listed is a file you are
 hoping about:
