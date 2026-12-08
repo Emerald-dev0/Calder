@@ -1375,19 +1375,19 @@ code changes that implement it.
    on currency; ADR-058's prepaid-credit and burst-pass machinery is left in
    place but is now contested (see 8).
 3. **Tier ids do not change.** The enum keeps `free`, `starter`, `pro`,
-   `premium`, `scale`. `pro` is *sold as* **Growth**; `scale` is un-retired and
-   sold as **Scale**; `free` is *sold as* **Free** (it was "Beginner"). Renaming
+   `premium`, `scale`. `pro` is _sold as_ **Growth**; `scale` is un-retired and
+   sold as **Scale**; `free` is _sold as_ **Free** (it was "Beginner"). Renaming
    an enum value would be a migration against subscription rows for no
    customer-visible benefit, so only display names moved.
 
-| Plan    | NGN/mo    | USD/mo | Emails/mo | Daily | Projects | Domains | Senders | Seats | History | Inbound/mo |
-| ------- | --------: | -----: | --------: | ----: | -------: | ------: | ------: | ----: | ------: | ---------: |
-| Free    |        ₦0 |     $0 |     3,000 |   100 |        1 |       1 |       5 |     1 |  7 days |        500 |
-| Starter |    ₦9,500 |     $7 |    10,000 | 1,000 |        3 |       2 |      10 |     3 | 30 days |      2,000 |
-| Growth  |   ₦25,900 |    $19 |    50,000 | 5,000 |       10 |       5 |      25 |     5 | 90 days |     10,000 |
-| Scale   |   ₦94,900 |    $69 |   200,000 |20,000 |       25 |      15 |      60 |    10 |180 days |     50,000 |
+| Plan    |  NGN/mo | USD/mo | Emails/mo |  Daily | Projects | Domains | Senders | Seats |  History | Inbound/mo |
+| ------- | ------: | -----: | --------: | -----: | -------: | ------: | ------: | ----: | -------: | ---------: |
+| Free    |      ₦0 |     $0 |     3,000 |    100 |        1 |       1 |       5 |     1 |   7 days |        500 |
+| Starter |  ₦9,500 |     $7 |    10,000 |  1,000 |        3 |       2 |      10 |     3 |  30 days |      2,000 |
+| Growth  | ₦25,900 |    $19 |    50,000 |  5,000 |       10 |       5 |      25 |     5 |  90 days |     10,000 |
+| Scale   | ₦94,900 |    $69 |   200,000 | 20,000 |       25 |      15 |      60 |    10 | 180 days |     50,000 |
 
-4. **AI is metered separately** from email, with a monthly *upstream cost*
+4. **AI is metered separately** from email, with a monthly _upstream cost_
    allowance per plan ($0.05 / $0.25 / $1.00 / $3.00) and no unlimited plan. One
    AI credit is $0.001 of upstream cost, sold at 1,000 for $2. The control plane
    holds a hard spending cap per organization. **None of this is built**: no
@@ -1395,7 +1395,7 @@ code changes that implement it.
 5. **Overage is a top-up, not a subscription.** $0.45 / 1,000, $4.50 / 10,000,
    $22.50 / 50,000 — ₦650 / ₦6,500 / ₦32,500.
 6. **Billing rail and cadence.** Paystack, 1.5% + ₦100 on local payments.
-   Monthly by default; a 10% annual discount starts *after* launch. Quota
+   Monthly by default; a 10% annual discount starts _after_ launch. Quota
    warnings at 80% and hard stop at 100%. Naira prices are reviewed quarterly
    against a ₦1,357.50/USD planning rate. Paystack plan codes are
    `PAYSTACK_PLAN_<TIER>`; `PAYSTACK_PLAN_PRO` is the Growth plan.
@@ -1405,7 +1405,7 @@ code changes that implement it.
    $19 (₦25,900 on the naira list) with notice first. `subscriptions` stores a
    `planId` and provider ids and never an amount, so this is a Paystack plan at
    $19 plus a switched env code, not a row migration.
-7. **Margins assume SES Essentials at $0.16 / 1,000 for every tier**, which is
+8. **Margins assume SES Essentials at $0.16 / 1,000 for every tier**, which is
    an *assumption, not an invoice*. At full quota: Starter $7.00 − $1.60 − $0.18
    − $0.25 = **$4.97 (71.0%)**; Growth $19 − $8.00 − $0.36 − $1.00 = **$9.72
    (50.9%)**; Scale $69 − $32.00 − $1.12 − $3.00 = **$33.79 (48.3%)**. If

@@ -121,9 +121,7 @@ export default async function ReceivingPage({
               </span>
             </div>
             <div style={{ fontSize: 11, opacity: 0.6 }}>
-              {usage
-                ? `${planDisplayLabel(usage.tier)} · counts only received mail`
-                : ""}
+              {usage ? `${planDisplayLabel(usage.tier)} · counts only received mail` : ""}
             </div>
           </div>
           <div>

@@ -87,12 +87,12 @@ Calder exposes **REST API** (modern applications, SDKs) and **SMTP** (`smtp.cald
 
 Free plan and no-domain project emails carry a “Sent with Calder” footer and abuse reporting link. Paid projects with a verified domain may remove it in settings; eligibility is checked at delivery.
 
-| Plan    | USD/mo | NGN/mo    | Emails / month | Daily | Projects | Domains | Team | Support   |
-| ------- | ------ | --------- | -------------- | ----- | -------- | ------- | ---- | --------- |
-| Free    | $0     | ₦0        | 3,000          | 100   | 1        | 1       | 1    | Community |
-| Starter | $7     | ₦9,500    | 10,000         | 1,000 | 3        | 2       | 3    | Email     |
-| Growth  | $19    | ₦25,900   | 50,000         | 5,000 | 10       | 5       | 5    | Email     |
-| Scale   | $69    | ₦94,900   | 200,000        |20,000 | 25       | 15      | 10   | Priority  |
+| Plan    | USD/mo | NGN/mo  | Emails / month | Daily  | Projects | Domains | Team | Support   |
+| ------- | ------ | ------- | -------------- | ------ | -------- | ------- | ---- | --------- |
+| Free    | $0     | ₦0      | 3,000          | 100    | 1        | 1       | 1    | Community |
+| Starter | $7     | ₦9,500  | 10,000         | 1,000  | 3        | 2       | 3    | Email     |
+| Growth  | $19    | ₦25,900 | 50,000         | 5,000  | 10       | 5       | 5    | Email     |
+| Scale   | $69    | ₦94,900 | 200,000        | 20,000 | 25       | 15      | 10   | Priority  |
 
 Naira and dollar prices are separate regional price points, not conversions:
 Nigerian billing addresses pay the naira list, everyone else pays the dollar

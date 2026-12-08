@@ -46,19 +46,19 @@ not keep its old label in the database while the website shows the new one.
 
 ## 1. The model
 
-|                    |        Free |    Starter |     Growth |      Scale |
-| ------------------ | ----------: | ---------: | ---------: | ---------: |
-| Price (NGN / mo)   |       **₦0** | **₦9,500** | **₦25,900** | **₦94,900** |
-| Price (USD / mo)   |        **$0** |      **$7** |      **$19** |      **$69** |
-| Emails / month     |       3,000 |     10,000 |     50,000 |    200,000 |
-| Submissions / day  |         100 |      1,000 |      5,000 |     20,000 |
-| Projects           |           1 |          3 |         10 |         25 |
-| Domains            |           1 |          2 |          5 |         15 |
-| Sender identities  |           5 |         10 |         25 |         60 |
-| Team seats         |           1 |          3 |          5 |         10 |
-| Delivery history   |      7 days |    30 days |    90 days |   180 days |
-| Inbound / month    |         500 |      2,000 |     10,000 |     50,000 |
-| Support            |   Community |      Email |      Email |   Priority |
+|                   |      Free |    Starter |      Growth |       Scale |
+| ----------------- | --------: | ---------: | ----------: | ----------: |
+| Price (NGN / mo)  |    **₦0** | **₦9,500** | **₦25,900** | **₦94,900** |
+| Price (USD / mo)  |    **$0** |     **$7** |     **$19** |     **$69** |
+| Emails / month    |     3,000 |     10,000 |      50,000 |     200,000 |
+| Submissions / day |       100 |      1,000 |       5,000 |      20,000 |
+| Projects          |         1 |          3 |          10 |          25 |
+| Domains           |         1 |          2 |           5 |          15 |
+| Sender identities |         5 |         10 |          25 |          60 |
+| Team seats        |         1 |          3 |           5 |          10 |
+| Delivery history  |    7 days |    30 days |     90 days |    180 days |
+| Inbound / month   |       500 |      2,000 |      10,000 |      50,000 |
+| Support           | Community |      Email |       Email |    Priority |
 
 Premium (250,000 emails, 50 projects, 15 seats) is **retired from the commercial
 offering**. Its catalogue entry and database enum value are retained so existing
@@ -177,14 +177,14 @@ cheaper per naira than many small ones.
 ## 2b. AI allowance and overage top-ups — decided, not built
 
 The price book prices AI separately from email and gives every plan a monthly
-*upstream cost* allowance, not a credit count:
+_upstream cost_ allowance, not a credit count:
 
 | Plan    | AI allowance / month |
 | ------- | -------------------: |
-| Free    |               $0.05  |
-| Starter |               $0.25  |
-| Growth  |               $1.00  |
-| Scale   |               $3.00  |
+| Free    |                $0.05 |
+| Starter |                $0.25 |
+| Growth  |                $1.00 |
+| Scale   |                $3.00 |
 
 Rules attached to it: AI is metered separately from sends (an AI campaign that
 never sends must not consume an email quota); 1 credit is defined as $0.001 of
@@ -199,13 +199,13 @@ behind them, and they must not be printed as an included feature.
 Two existing products collide with the price book and must not both ship
 unlabelled:
 
-| Existing (`credits.ts`)        | Price book counterpart                    |
-| ------------------------------ | ----------------------------------------- |
-| `CREDIT_PACKS` Small: 1,000 sends for $2 | AI credits: 1,000 for $2 — a different product at the same price |
+| Existing (`credits.ts`)                                     | Price book counterpart                                                                    |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `CREDIT_PACKS` Small: 1,000 sends for $2                    | AI credits: 1,000 for $2 — a different product at the same price                          |
 | `CREDIT_PACKS` Medium: 3,000 for $5 / Large: 10,000 for $15 | Overage top-ups: $0.45 / 1,000, $4.50 / 10,000, $22.50 / 50,000 (₦650 / ₦6,500 / ₦32,500) |
-| `DAILY_BURST_PASS`: +1,000/day for $1 | No price-book equivalent; it is an email-capacity product |
+| `DAILY_BURST_PASS`: +1,000/day for $1                       | No price-book equivalent; it is an email-capacity product                                 |
 
-Decision needed before billing ships: are prepaid *sends* a product at all any
+Decision needed before billing ships: are prepaid _sends_ a product at all any
 more, or does the overage table replace `CREDIT_PACKS` entirely? The two $2
 products are the sharp edge — one buys 1,000 emails, the other buys 1,000 AI
 credits, and a customer shown both without a label will assume they are the same
@@ -306,7 +306,7 @@ are modelled separately: contacts cost storage and support, not delivery.
    write, in both the admin API (`400 plan_not_assignable`) and the
    control-plane grant action. `upgradeTierFor` never points at a retired tier.
 2. **Existing subscriptions — decided 2026-11-08.** Starter (10,000) and Pro
-   (50,000) keep their volumes. Pro is *named* Growth from this revision and its
+   (50,000) keep their volumes. Pro is _named_ Growth from this revision and its
    price moves from $18 to $19: **existing Pro subscribers move to $19 at their
    next renewal**, with notice before it happens and no retroactive charge.
    Mechanically that is a new Paystack plan at $19 plus a switched
