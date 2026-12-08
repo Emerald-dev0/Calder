@@ -1461,3 +1461,56 @@ code changes that implement it.
   `docs/ROUND-4-HANDOFF.md`, `docs/INBOUND.md`. They are internal documents, not
   customer surfaces, but a reader who trusts them will be wrong about what a
   plan costs.
+
+## ADR-063 — Paystack cards only, priced in the workspace's currency (2026-11-08)
+
+**Context.** ADR-062 published two price lists — naira for Nigeria, dollars
+elsewhere — but checkout was still hard-wired to USD: `assertUsd()` refused every
+charge unless `PAYSTACK_USD_ENABLED=true`, and every `payments` row was written
+with `currency: "USD"`. That combination made a Nigerian customer's order
+impossible: the naira price exists in the catalogue and cannot be charged, while
+the dollar price requires a merchant capability that may not be enabled.
+
+The owner's constraint is narrow and useful: **card payments only, on the cards
+Paystack accepts** — Mastercard, Visa, Verve. No bank transfer, no USSD, no
+mobile money.
+
+**Decision.**
+
+1. **Card-only checkout.** `transaction/initialize` sends `channels: ["card"]`.
+   Every other Paystack channel is off, so the hosted page offers cards and
+   nothing else.
+2. **Currency comes from the workspace, not the request.** `organizations.country`
+   (ISO-3166 alpha-2) is the input to `currencyForCountry`: `NG` → naira, any
+   other declared country → dollars, and **no country on file → naira**, because
+   naira is the rail the merchant account can always settle and it is a
+   published price point rather than a conversion. The card is never inspected to
+   guess a currency; the browser cannot ask for one.
+3. **A Paystack plan is currency-specific**, so plan codes are
+   `PAYSTACK_PLAN_<TIER>_<CURRENCY>`: Starter, Pro (sold as Growth) and Scale,
+   each in NGN and USD. The un-suffixed `PAYSTACK_PLAN_<TIER>` is still read for
+   USD only. There is **no cross-currency fallback**: an NGN checkout with no
+   `_NGN` code fails with `plan_not_configured` rather than settling the dollar
+   plan at the wrong price.
+4. **Naira needs no capability switch.** `PAYSTACK_USD_ENABLED` now gates dollar
+   charges only; a naira charge needs nothing beyond the secret key.
+5. **Verification is still exact.** `assertPaymentMatches` compares amount _and_
+   currency against the `payments` row, and the row now stores the currency that
+   was actually quoted.
+6. **The control plane stops adding currencies together.** MRR, plan mix,
+   subscription rows and the 30-day collected figure are reported per price list;
+   the dollar figure is labelled as the dollar list. Before this, a naira
+   subscription was valued at the dollar list price — revenue the customer was
+   never charged.
+
+**What is still not sellable, and says so.**
+
+- **Credit packs and Daily Burst Passes have no naira price.** An NGN checkout for
+  either refuses with `price_not_configured`. They are also the two products the
+  price book replaces with naira overage top-ups; that work comes with the
+  top-up schema.
+- **No live charge has been made.** Nothing in the repository proves the merchant
+  account can settle dollars, or that Verve is enabled for this business. That
+  needs one real card.
+- A customer who has never declared a country is charged naira. Setting
+  `organizations.country` at signup is the fix, and it is not built yet.

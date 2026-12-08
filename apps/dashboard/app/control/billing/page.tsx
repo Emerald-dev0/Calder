@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { fmtDate, fmtInt, fmtMoney, fmtPct } from "@/lib/control/format";
 import { requireSection } from "@/lib/control/guard";
-import { billingOverview, customerTotals, paymentLedger } from "@/lib/control/queries";
+import {
+  billingOverview,
+  customerTotals,
+  formatByCurrency,
+  paymentLedger,
+} from "@/lib/control/queries";
 import { BarsChart } from "@/control/_components/charts";
 import { Badge, BarList, PageHeader, Panel, Stat } from "@/control/_components/ui";
 
@@ -25,8 +30,16 @@ export default async function BillingOverviewPage() {
       />
 
       <div className="cp-stats">
-        <Stat label="MRR" value={fmtMoney(billing.mrrCents)} hint="USD · active subscriptions" />
-        <Stat label="ARR (run-rate)" value={fmtMoney(billing.mrrCents * 12)} hint="MRR × 12" />
+        <Stat
+          label="MRR"
+          value={formatByCurrency(billing.mrrByCurrency)}
+          hint="per price list · naira and dollars are never summed"
+        />
+        <Stat
+          label="ARR (USD list)"
+          value={fmtMoney(billing.mrrCents * 12)}
+          hint="dollar subscriptions only · MRR × 12"
+        />
         <Stat
           label="Paying customers"
           value={fmtInt(billing.activeCount)}
@@ -68,8 +81,8 @@ export default async function BillingOverviewPage() {
         />
         <Stat
           label="Collected (30d)"
-          value={fmtMoney(ledger.last30.cents, "USD")}
-          hint={`${fmtInt(ledger.last30.count)} verified payments`}
+          value={formatByCurrency(ledger.last30ByCurrency)}
+          hint={`${fmtInt(ledger.last30.count)} verified payments · per currency`}
         />
         <Stat
           label="Pending / failed"
@@ -97,15 +110,16 @@ export default async function BillingOverviewPage() {
         <Panel title="Plan mix" caption="active subscriptions by tier">
           <BarList
             items={billing.byPlan.map((p) => ({
-              label: `${p.name} · ${fmtMoney(p.monthlyCents)}`,
+              label: `${p.name} · ${formatByCurrency(p.byCurrency)}`,
               count: p.orgs,
               href: `/control/customers/organizations?plan=${p.tier}`,
             }))}
           />
           <p className="cp-panel-caption" style={{ padding: "8px 16px 6px" }}>
-            Bars show organization counts; labels show list-price revenue per tier (USD plan
-            prices). Checkout charges in USD, so this is catalogue value, not collected cash — the
-            collected figure comes from verified payment rows above.
+            Bars show organization counts; labels show list-price revenue per tier, split by price
+            list. Checkout charges each workspace in its own currency — naira for Nigeria, dollars
+            elsewhere (ADR-062) — so this is catalogue value, not collected cash. The collected
+            figure comes from verified payment rows above.
           </p>
         </Panel>
       </div>

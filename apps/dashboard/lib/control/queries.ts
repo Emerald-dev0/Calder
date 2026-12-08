@@ -55,6 +55,8 @@ import {
   webhooks,
 } from "@calder/db";
 import { getDb, gmailAllowanceForTransport } from "@calder/db";
+import { currencyForCountry, type Currency } from "@calder/config";
+import { fmtMoney } from "./format";
 import {
   summariseInbound,
   type InboundStatus,
@@ -435,7 +437,9 @@ export interface OrgSummary {
   planName: string | null;
   status: string | null;
   periodEnd: Date | null;
+  /** The plan's monthly price in `currency`, not a converted figure. */
   monthlyCents: number | null;
+  currency: Currency;
 }
 
 export async function organizationRows(limit = 200): Promise<OrgSummary[]> {
@@ -463,13 +467,13 @@ export async function organizationRows(limit = 200): Promise<OrgSummary[]> {
       })
       .from(subscriptions)
       .where(eq(subscriptions.status, "active")),
-    db.select().from(planPrices).where(eq(planPrices.currency, "USD")),
+    db.select().from(planPrices),
     db.select().from(plans),
   ]);
   const membersBy = new Map(memberCounts.map((m) => [m.organizationId, Number(m.value)]));
   const projectsBy = new Map(projectCounts.map((m) => [m.organizationId, Number(m.value)]));
   const subsBy = new Map(activeSubs.map((s) => [s.organizationId, s]));
-  const priceBy = new Map(priceRows.map((p) => [p.planId, p.amountCents]));
+  const priceBy = priceKeys(priceRows);
   const planById = new Map(planRows.map((p) => [p.id, p]));
 
   return orgRows.map((o) => {
@@ -486,7 +490,8 @@ export async function organizationRows(limit = 200): Promise<OrgSummary[]> {
       planName: plan?.name ?? null,
       status: sub?.status ?? null,
       periodEnd: sub?.periodEnd ?? null,
-      monthlyCents: plan ? (priceBy.get(plan.id) ?? null) : null,
+      monthlyCents: plan ? (priceBy.get(`${plan.id}:${orgCurrency(o.country)}`) ?? null) : null,
+      currency: orgCurrency(o.country),
     };
   });
 }
@@ -508,7 +513,7 @@ export async function orgDetail(orgId: string) {
       .where(eq(subscriptions.organizationId, orgId))
       .orderBy(desc(subscriptions.createdAt)),
     db.select().from(plans),
-    db.select().from(planPrices).where(eq(planPrices.currency, "USD")),
+    db.select().from(planPrices),
     db
       .select()
       .from(usageRecords)
@@ -535,7 +540,11 @@ export async function orgDetail(orgId: string) {
   ]);
   const active = subs.find((s) => s.status === "active");
   const plan = active ? planRows.find((p) => p.id === active.planId) : undefined;
-  const price = plan ? priceRows.find((p) => p.planId === plan.id) : undefined;
+  // The price this workspace is charged, from its own price list.
+  const currency = orgCurrency(org.country);
+  const price = plan
+    ? priceRows.find((p) => p.planId === plan.id && p.currency === currency)
+    : undefined;
   const projectIds = orgProjects.map((p) => p.id);
   const [emailCount] = projectIds.length
     ? await db.select({ value: count() }).from(emails).where(inArray(emails.projectId, projectIds))
@@ -548,6 +557,7 @@ export async function orgDetail(orgId: string) {
     activeSubscription: active ?? null,
     plan: plan ?? null,
     monthlyCents: price?.amountCents ?? null,
+    currency,
     usage,
     audit,
     transports,
@@ -573,14 +583,47 @@ export async function projectRows(limit = 200) {
 
 /* ── Billing ─────────────────────────────────────────────────────────────── */
 
+/**
+ * Which price list a workspace is on. The dashboard must use the same rule the
+ * checkout does, or the control plane reports revenue the customer was never
+ * charged. See `currencyForCountry` in @calder/config and ADR-062.
+ */
+function orgCurrency(country: string | null | undefined): Currency {
+  return currencyForCountry(country);
+}
+
+/** `plan_prices` keyed by plan and currency; both lists are loaded. */
+function priceKeys(rows: Array<{ planId: string; currency: string; amountCents: number }>) {
+  return new Map(rows.map((r) => [`${r.planId}:${r.currency}`, r.amountCents]));
+}
+
+/** "₦12,345 + $678" — mixed currencies are never added together. */
+export function formatByCurrency(rows: Array<{ currency: string; cents: number }>): string {
+  const ordered = ["NGN", "USD"]
+    .map((c) => rows.find((r) => r.currency === c))
+    .filter((r): r is { currency: string; cents: number } => Boolean(r) && r!.cents !== 0);
+  if (ordered.length === 0) return "—";
+  return ordered.map((r) => fmtMoney(r.cents, r.currency === "NGN" ? "NGN" : "USD")).join(" + ");
+}
+
 export interface BillingOverview {
+  /**
+   * Dollar-list MRR only. Naira subscriptions are real money too, so they are
+   * reported separately in `mrrByCurrency` and never added to this number.
+   */
   mrrCents: number;
+  mrrByCurrency: Array<{ currency: Currency; cents: number; orgs: number }>;
   activeCount: number;
   pastDueCount: number;
   canceledCount: number;
   trialingCount: number;
   arpuCents: number | null;
-  byPlan: Array<{ tier: string; name: string; orgs: number; monthlyCents: number }>;
+  byPlan: Array<{
+    tier: string;
+    name: string;
+    orgs: number;
+    byCurrency: Array<{ currency: Currency; cents: number }>;
+  }>;
   newSubsByMonth: Array<{ month: string; count: number }>;
   currency: "NGN" | "USD";
 }
@@ -588,11 +631,15 @@ export interface BillingOverview {
 export async function billingOverview(): Promise<BillingOverview> {
   const db = getDb();
   const activeSubs = await db
-    .select()
+    .select({
+      subscription: subscriptions,
+      country: organizations.country,
+    })
     .from(subscriptions)
+    .innerJoin(organizations, eq(subscriptions.organizationId, organizations.id))
     .where(eq(subscriptions.status, "active"));
   const [priceRows, planRows, pastDue, canceled, trialing, newSubs] = await Promise.all([
-    db.select().from(planPrices).where(eq(planPrices.currency, "USD")),
+    db.select().from(planPrices),
     db.select().from(plans),
     scalar(
       db.select({ value: count() }).from(subscriptions).where(eq(subscriptions.status, "past_due"))
@@ -612,21 +659,35 @@ export async function billingOverview(): Promise<BillingOverview> {
       .groupBy(sql`1`)
       .orderBy(sql`1`),
   ]);
-  const priceBy = new Map(priceRows.map((p) => [p.planId, p.amountCents]));
+  const priceBy = priceKeys(priceRows);
   const planById = new Map(planRows.map((p) => [p.id, p]));
 
-  let mrr = 0;
-  const tierCounts = new Map<string, { name: string; orgs: number }>();
-  for (const sub of activeSubs) {
-    const price = priceBy.get(sub.planId) ?? 0;
-    mrr += price;
+  const mrrByCurrency = new Map<Currency, { cents: number; orgs: number }>();
+  const tierCounts = new Map<
+    string,
+    { name: string; orgs: number; byCurrency: Map<Currency, number> }
+  >();
+  for (const row of activeSubs) {
+    const sub = row.subscription;
+    const currency = orgCurrency(row.country);
+    const price = priceBy.get(`${sub.planId}:${currency}`) ?? 0;
+    const bucket = mrrByCurrency.get(currency) ?? { cents: 0, orgs: 0 };
+    bucket.cents += price;
+    bucket.orgs += 1;
+    mrrByCurrency.set(currency, bucket);
     const plan = planById.get(sub.planId);
     if (plan) {
-      const cur = tierCounts.get(plan.tier) ?? { name: plan.name, orgs: 0 };
+      const cur = tierCounts.get(plan.tier) ?? {
+        name: plan.name,
+        orgs: 0,
+        byCurrency: new Map<Currency, number>(),
+      };
       cur.orgs += 1;
+      cur.byCurrency.set(currency, (cur.byCurrency.get(currency) ?? 0) + price);
       tierCounts.set(plan.tier, cur);
     }
   }
+  const mrr = mrrByCurrency.get("USD")?.cents ?? 0;
   return {
     mrrCents: mrr,
     activeCount: activeSubs.length,
@@ -634,12 +695,19 @@ export async function billingOverview(): Promise<BillingOverview> {
     canceledCount: canceled,
     trialingCount: trialing,
     arpuCents: activeSubs.length ? Math.round(mrr / activeSubs.length) : null,
+    mrrByCurrency: [...mrrByCurrency.entries()].map(([currency, v]) => ({
+      currency,
+      cents: v.cents,
+      orgs: v.orgs,
+    })),
     byPlan: [...tierCounts.entries()].map(([tier, v]) => ({
       tier,
       name: v.name,
       orgs: v.orgs,
-      monthlyCents:
-        (priceRows.find((p) => planById.get(p.planId)?.tier === tier)?.amountCents ?? 0) * v.orgs,
+      byCurrency: [...v.byCurrency.entries()].map(([currency, cents]) => ({ currency, cents })),
+      // Dollar-list value of the tier's subscriptions; naira lives in
+      // `byCurrency` because the two are never summed.
+      monthlyCents: v.byCurrency.get("USD") ?? 0,
     })),
     newSubsByMonth: newSubs.map((r) => ({ month: r.month, count: Number(r.count) })),
     currency: "USD",
@@ -653,9 +721,12 @@ export async function subscriptionRows(limit = 100) {
       subscription: subscriptions,
       organization: organizations,
       plan: plans,
-      price: sql<
-        number | null
-      >`(select amount_cents from plan_prices pp where pp.plan_id = ${plans.id} and pp.currency = 'USD' limit 1)`,
+      // Both lists are fetched; the caller picks the one matching the
+      // organization's billing country. A subquery pinned to 'USD' would have
+      // shown every Nigerian customer the wrong price.
+      prices: sql<
+        Array<{ currency: string; amountCents: number }>
+      >`coalesce((select json_agg(json_build_object('currency', pp.currency, 'amountCents', pp.amount_cents)) from plan_prices pp where pp.plan_id = ${plans.id}), '[]'::json)`,
     })
     .from(subscriptions)
     .innerJoin(organizations, eq(subscriptions.organizationId, organizations.id))
@@ -696,6 +767,9 @@ export interface PaymentLedger {
   };
   /** Verified money in, per UTC day, newest first. */
   last30: { count: number; cents: number };
+  /** 30-day collected value per currency. `last30.cents` adds the two, so it is
+   *  never labelled as money; only this array is displayed. */
+  last30ByCurrency: Array<{ currency: string; cents: number }>;
   byKind: Array<{ kind: string; count: number; cents: number }>;
   byCurrency: Array<{ currency: string; count: number; cents: number }>;
   byStatus: Array<{ status: string; count: number }>;
@@ -750,11 +824,13 @@ export async function paymentLedger(limit = 100): Promise<PaymentLedger> {
       .where(eq(payments.status, "success")),
     db
       .select({
+        currency: payments.currency,
         cents: sql<number>`coalesce(sum(${payments.amountCents}), 0)`,
         count: count(),
       })
       .from(payments)
-      .where(and(eq(payments.status, "success"), gte(payments.createdAt, since))),
+      .where(and(eq(payments.status, "success"), gte(payments.createdAt, since)))
+      .groupBy(payments.currency),
   ]);
 
   const statusBy = new Map(statusRows.map((r) => [r.status, Number(r.value)]));
@@ -767,7 +843,16 @@ export async function paymentLedger(limit = 100): Promise<PaymentLedger> {
       refunded: statusBy.get("refunded") ?? 0,
       abandoned: statusBy.get("abandoned") ?? 0,
     },
-    last30: { count: Number(last30Rows[0]?.count ?? 0), cents: Number(last30Rows[0]?.cents ?? 0) },
+    last30: {
+      count: last30Rows.reduce((n, r) => n + Number(r.count), 0),
+      // Only ever used as "was there any money at all"; display goes through
+      // `last30ByCurrency` because minor units of two currencies do not add.
+      cents: last30Rows.reduce((n, r) => n + Number(r.cents), 0),
+    },
+    last30ByCurrency: last30Rows.map((r) => ({
+      currency: r.currency,
+      cents: Number(r.cents),
+    })),
     byKind: kindRows.map((r) => ({
       kind: r.kind,
       count: Number(r.count),

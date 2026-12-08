@@ -34,23 +34,35 @@ merchant account works.
 
 ## 3. Configuration
 
-| Variable                | Purpose                                                             |
-| ----------------------- | ------------------------------------------------------------------- |
-| `PAYSTACK_SECRET_KEY`   | Server-side API + webhook signature verification                    |
-| `PAYSTACK_PUBLIC_KEY`   | Public key for hosted checkout (no secret material)                 |
-| `PAYSTACK_USD_ENABLED`  | Must be `"true"`; otherwise checkout refuses with `usd_not_enabled` |
-| `PAYSTACK_PLAN_STARTER` | Paystack plan code for the $5 Starter subscription                  |
-| `PAYSTACK_PLAN_PRO`     | Paystack plan code for the $18 Pro subscription                     |
-| `PAYSTACK_CALLBACK_URL` | Optional return URL after checkout                                  |
+| Variable                         | Purpose                                              |
+| -------------------------------- | ---------------------------------------------------- |
+| `PAYSTACK_SECRET_KEY`            | Server-side API + webhook signature verification     |
+| `PAYSTACK_PUBLIC_KEY`            | Public key for hosted checkout (no secret material)  |
+| `PAYSTACK_USD_ENABLED`           | `"true"` enables dollar charges; naira needs nothing |
+| `PAYSTACK_PLAN_STARTER_NGN/_USD` | Plan codes for ₦9,500 / $7 Starter                   |
+| `PAYSTACK_PLAN_PRO_NGN/_USD`     | ₦25,900 / $19 — Pro is sold as **Growth**            |
+| `PAYSTACK_PLAN_SCALE_NGN/_USD`   | ₦94,900 / $69 Scale                                  |
+| `PAYSTACK_CALLBACK_URL`          | Optional return URL after checkout                   |
+
+A Paystack plan carries its own currency, so one code cannot serve both price
+lists. The un-suffixed `PAYSTACK_PLAN_<TIER>` is still read, for USD only. There
+is no cross-currency fallback: an NGN checkout with no `_NGN` code fails with
+`plan_not_configured` instead of charging the dollar plan.
+
+**Channels are card-only.** `transaction/initialize` sends `channels: ["card"]`,
+so Mastercard, Visa and Verve are offered and bank transfer, USSD and mobile
+money are not. Verve is a naira card; a Verve customer is always on the naira
+list.
 
 No credentials are committed. Webhook signature verification uses
 `PAYSTACK_SECRET_KEY`; Paystack does not issue a separate webhook secret.
 
 ## 4. Flow
 
-1. `createCheckout` validates the product, records a `payments` row with
-   `status: "pending"` and an integer USD amount, then calls
-   `transaction/initialize`.
+1. `createCheckout` resolves the workspace's price list from
+   `organizations.country` (`currencyForCountry`), validates the product, records
+   a `payments` row with `status: "pending"`, the integer amount and that
+   currency, then calls `transaction/initialize` with the same currency.
 2. The user pays on Paystack's hosted page.
 3. `POST /v1/paystack/webhook` verifies the raw-body signature, inserts a receipt
    keyed by a hash of the raw body (replay dedupe), then calls
@@ -79,9 +91,13 @@ this is an owner policy decision.
 
 ## 7. Honest blockers
 
-- Without `PAYSTACK_USD_ENABLED=true` and a USD-enabled merchant account, the
-  product cannot be sold in USD. The system refuses rather than silently charging
-  NGN.
-- If Paystack cannot settle USD for this business, pricing must either remain
-  USD-denominated with disclosed FX conversion or move to another provider. That
-  is an owner decision, not a code change.
+- Without `PAYSTACK_USD_ENABLED=true` and a USD-enabled merchant account, a
+  dollar-priced workspace cannot be sold to. The system refuses with
+  `usd_not_enabled` rather than silently charging naira.
+- **Credit packs and Daily Burst Passes have no naira price.** They are dollar
+  products (ADR-058), the price book replaces them with naira overage top-ups
+  (₦650 / ₦6,500 / ₦32,500), and until that lands an NGN checkout for either
+  refuses with `price_not_configured`. Subscriptions have a naira list; these two
+  do not yet.
+- Nothing here proves the live merchant account can settle dollars or that a
+  Verve card is accepted by this business. Only a real naira or dollar charge on a real card does that.

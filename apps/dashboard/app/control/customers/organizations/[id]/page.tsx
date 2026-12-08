@@ -25,6 +25,7 @@ export default async function OrgDetailPage({ params }: { params: Promise<{ id: 
     activeSubscription,
     plan,
     monthlyCents,
+    currency,
     usage,
     audit,
     transports,
@@ -82,7 +83,7 @@ export default async function OrgDetailPage({ params }: { params: Promise<{ id: 
         />
         <Stat
           label="Monthly list price"
-          value={monthlyCents ? fmtMoney(monthlyCents) : "$0"}
+          value={monthlyCents ? fmtMoney(monthlyCents, currency) : fmtMoney(0, currency)}
           hint="USD · not collected revenue"
         />
         <Stat label="Members" value={fmtInt(members.length)} />

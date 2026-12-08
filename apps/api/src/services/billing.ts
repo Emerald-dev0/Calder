@@ -19,7 +19,9 @@ import {
   CREDIT_PACKS,
   DAILY_BURST_PASS,
   assertAssignableTier,
+  currencyForCountry,
   planFor,
+  type Currency,
   type PlanTier,
 } from "@calder/config";
 import {
@@ -64,7 +66,12 @@ function usdEnabled(): boolean {
   return process.env.PAYSTACK_USD_ENABLED === "true";
 }
 
-function assertUsd(): void {
+/**
+ * Payments are configured at all. Separate from the per-currency check because
+ * an NGN charge needs nothing beyond the secret key: naira is the merchant
+ * account's own currency. USD is a capability that has to be enabled.
+ */
+function assertPaymentsConfigured(): void {
   if (!process.env.PAYSTACK_SECRET_KEY) {
     throw new BillingError(
       "payments_unavailable",
@@ -72,11 +79,15 @@ function assertUsd(): void {
       503
     );
   }
-  if (!usdEnabled()) {
+}
+
+function assertCurrencyEnabled(currency: Currency): void {
+  if (currency === "USD" && !usdEnabled()) {
     throw new BillingError(
       "usd_not_enabled",
-      "USD payments are not enabled for this Paystack merchant account. " +
-        "Calder refuses to charge in another currency rather than convert silently.",
+      "This workspace is billed in US dollars, and USD payments are not enabled for " +
+        "this Paystack merchant account. Calder will not convert the charge to another " +
+        "currency silently.",
       409
     );
   }
@@ -95,12 +106,22 @@ function isPaidTier(tier: string | null | undefined): tier is PaidTier {
   return Boolean(tier) && (PAID_TIERS as readonly string[]).includes(tier as string);
 }
 
-export function paystackPlanCode(tier: PaidTier): string {
-  const code = process.env[`PAYSTACK_PLAN_${tier.toUpperCase()}`];
+/**
+ * A Paystack plan carries its own currency, so one plan code cannot serve both
+ * price lists: `PAYSTACK_PLAN_STARTER_NGN` and `PAYSTACK_PLAN_STARTER_USD` are
+ * different objects at ₦9,500 and $7. The un-suffixed name is accepted for USD
+ * only, so an existing deployment keeps working; nothing falls back across
+ * currencies, because that would charge the wrong price.
+ */
+export function paystackPlanCode(tier: PaidTier, currency: Currency): string {
+  const base = `PAYSTACK_PLAN_${tier.toUpperCase()}`;
+  const scoped = process.env[`${base}_${currency}`];
+  const legacy = currency === "USD" ? process.env[base] : undefined;
+  const code = scoped ?? legacy;
   if (!code) {
     throw new BillingError(
       "plan_not_configured",
-      `Paystack plan code for ${tier} is not configured (PAYSTACK_PLAN_${tier.toUpperCase()}).`,
+      `Paystack plan code for ${tier} in ${currency} is not configured (${base}_${currency}).`,
       503
     );
   }
@@ -111,7 +132,7 @@ export interface CheckoutResult {
   reference: string;
   authorizationUrl: string;
   amountCents: number;
-  currency: "USD";
+  currency: Currency;
 }
 
 /**
@@ -129,7 +150,17 @@ export async function createCheckout(
     callbackUrl?: string;
   }
 ): Promise<CheckoutResult> {
-  assertUsd();
+  assertPaymentsConfigured();
+
+  const [org] = await db
+    .select({ id: organizations.id, country: organizations.country })
+    .from(organizations)
+    .where(eq(organizations.id, input.organizationId))
+    .limit(1);
+  if (!org) throw new BillingError("organization_not_found", "Organization not found.", 404);
+  const currency = currencyForCountry(org.country);
+  assertCurrencyEnabled(currency);
+
   let amountCents: number;
   let productId: string;
   let planCode: string | undefined;
@@ -137,9 +168,11 @@ export async function createCheckout(
   if (input.kind === "credits") {
     const pack = CREDIT_PACKS.find((p) => p.id === input.packId);
     if (!pack) throw new BillingError("unknown_pack", "Unknown credit pack.", 400);
+    assertNairaPricePublished(input.kind, currency);
     amountCents = pack.amountCents;
     productId = pack.id;
   } else if (input.kind === "burst_pass") {
+    assertNairaPricePublished(input.kind, currency);
     amountCents = DAILY_BURST_PASS.amountCents;
     productId = "daily_burst_pass";
   } else {
@@ -153,22 +186,19 @@ export async function createCheckout(
       );
     }
     assertAssignableTier(tier);
-    const price = planFor(tier).price.USD;
+    const price = planFor(tier).price[currency];
     if (price === null || !Number.isInteger(price) || price <= 0) {
-      throw new BillingError("price_not_configured", `No USD price is configured for ${tier}.`);
+      throw new BillingError(
+        "price_not_configured",
+        `No ${currency} price is configured for ${tier}.`
+      );
     }
     amountCents = price;
     productId = tier;
-    planCode = paystackPlanCode(tier);
+    planCode = paystackPlanCode(tier, currency);
   }
 
   const reference = `cal_${input.kind}_${randomUUID().replace(/-/g, "").slice(0, 20)}`;
-  const [org] = await db
-    .select({ id: organizations.id })
-    .from(organizations)
-    .where(eq(organizations.id, input.organizationId))
-    .limit(1);
-  if (!org) throw new BillingError("organization_not_found", "Organization not found.", 404);
 
   await db.insert(payments).values({
     id: `pay_${randomUUID().replace(/-/g, "").slice(0, 24)}`,
@@ -177,9 +207,13 @@ export async function createCheckout(
     kind: input.kind,
     productId,
     amountCents,
-    currency: "USD",
+    currency,
     status: "pending",
-    metadata: { planCode: planCode ?? null, customerEmail: input.email.toLowerCase() },
+    metadata: {
+      planCode: planCode ?? null,
+      customerEmail: input.email.toLowerCase(),
+      billingCountry: org.country ?? null,
+    },
   });
 
   let initialized: { authorization_url: string };
@@ -187,7 +221,7 @@ export async function createCheckout(
     initialized = await initializeTransaction({
       email: input.email,
       amountCents,
-      currency: "USD",
+      currency,
       reference,
       ...(input.callbackUrl ? { callbackUrl: input.callbackUrl } : {}),
       ...(planCode ? { planCode } : {}),
@@ -204,8 +238,26 @@ export async function createCheckout(
     reference,
     authorizationUrl: initialized.authorization_url,
     amountCents,
-    currency: "USD",
+    currency,
   };
+}
+
+/**
+ * Credit packs and daily burst passes are priced in dollars only. There is no
+ * naira figure for either in the catalogue, and the price book replaces them
+ * with naira overage top-ups (₦650 / ₦6,500 / ₦32,500) once that billing work
+ * lands. Until then an NGN checkout refuses rather than converting $2 into
+ * whatever naira happens to be worth today.
+ */
+function assertNairaPricePublished(kind: CheckoutKind, currency: Currency): void {
+  if (currency === "NGN") {
+    throw new BillingError(
+      "price_not_configured",
+      `No naira price is published for ${kind === "credits" ? "credit packs" : "the daily burst pass"}. ` +
+        "Subscriptions have a naira list; these two do not yet.",
+      409
+    );
+  }
 }
 
 export interface FulfilResult {
@@ -236,7 +288,7 @@ export async function verifyAndFulfil(
   const transaction = await verify(reference);
   assertPaymentMatches(transaction, {
     amountCents: payment.amountCents,
-    currency: payment.currency as "USD",
+    currency: payment.currency,
   });
   return db.transaction(async (tx) => {
     const updated = await tx
@@ -335,7 +387,12 @@ async function activateSubscription(
 function tierForPlanCode(code: string | undefined): PaidTier | null {
   if (!code) return null;
   for (const tier of PAID_TIERS) {
-    if (code === process.env[`PAYSTACK_PLAN_${tier.toUpperCase()}`]) return tier;
+    const base = `PAYSTACK_PLAN_${tier.toUpperCase()}`;
+    // Both price lists map back to the same tier: the plan code says which
+    // currency was charged, not which plan the customer is on.
+    if (code === process.env[base]) return tier;
+    if (code === process.env[`${base}_NGN`]) return tier;
+    if (code === process.env[`${base}_USD`]) return tier;
   }
   return null;
 }
@@ -513,7 +570,7 @@ export async function refundPayment(
   db: DbClient,
   input: { reference: string; amountCents?: number; customerNote?: string; actor: string }
 ): Promise<{ refunded: true; creditsReclaimed: number }> {
-  assertUsd();
+  assertPaymentsConfigured();
   const [payment] = await db
     .select()
     .from(payments)
@@ -577,6 +634,11 @@ export async function refundPayment(
 }
 
 // Re-exported for dashboard/tests that need to know whether checkout is live.
+/**
+ * The public capability answer, deliberately two booleans. Naira needs no flag
+ * (it is the merchant account's own currency), so `usd` is the only thing a
+ * deployment can be missing — and it is the only thing this endpoint says.
+ */
 export function paymentsConfigured(): { configured: boolean; usd: boolean } {
   return { configured: Boolean(process.env.PAYSTACK_SECRET_KEY), usd: usdEnabled() };
 }

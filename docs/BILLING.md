@@ -1,24 +1,32 @@
 # Billing, credits and daily burst passes
 
 Status: **implemented, not live-tested against a Paystack merchant account.**
-The code paths, database ledger and tests exist; live USD settlement, live card
-charges and real Paystack webhook delivery are blocked on owner credentials
-(see [PAYSTACK.md](PAYSTACK.md)).
+The code paths, database ledger and tests exist; live settlement, live card
+charges and real Paystack webhook delivery are blocked on owner credentials and
+one real card (see [PAYSTACK.md](PAYSTACK.md)).
 
-## 1. Plans (USD only)
+## 1. Plans (two regional price lists, cards only)
 
-| Plan     | Monthly | Included emails / month | Daily submission cap |
-| -------- | ------: | ----------------------: | -------------------: |
-| Beginner |      $0 |                   5,000 |                  500 |
-| Starter  |      $5 |                  10,000 |                2,000 |
-| Pro      |     $18 |                  50,000 |                5,000 |
+| Plan    | Naira / mo | USD / mo | Included emails / month | Daily submission cap |
+| ------- | ---------: | -------: | ----------------------: | -------------------: |
+| Free    |         ₦0 |       $0 |                   3,000 |                  100 |
+| Starter |     ₦9,500 |       $7 |                  10,000 |                1,000 |
+| Growth  |    ₦25,900 |      $19 |                  50,000 |                5,000 |
+| Scale   |    ₦94,900 |      $69 |                 200,000 |               20,000 |
 
-Source of truth: `packages/config/src/plan-limits.ts`. Premium and Scale remain
-in the enum and catalogue for historical subscriptions but are not purchasable
-and are never rendered. No migration deletes or downgrades them.
+Source of truth: `packages/config/src/plan-limits.ts`. Premium remains in the
+enum and catalogue for historical subscriptions but is not purchasable and is
+never rendered. No migration deletes or downgrades it.
 
-Public pricing shows USD only. The retained NGN catalogue values are not charged
-and are not shown.
+**Which list a customer pays is decided by the workspace, not the request:**
+`organizations.country` → `currencyForCountry` — Nigeria pays naira, any other
+declared country pays dollars, and an account with no country on file is billed
+naira, the rail the merchant account can always settle (ADR-062, ADR-063). The
+two lists are separate price points; nothing converts one into the other.
+
+Payments are **cards only** — Mastercard, Visa and Verve — through Paystack.
+Checkout sends `channels: ["card"]`, so bank transfer, USSD and mobile money are
+not offered.
 
 ## 2. Monthly credits (prepaid)
 

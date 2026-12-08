@@ -14,6 +14,7 @@ import {
   USAGE_WARNING_RATIOS,
   checkInboundAllowance,
   checkResourceLimit,
+  currencyForCountry,
   formatPlanPrice,
   inboundUpgradeTier,
   planInboundEmailsLimit,
@@ -166,6 +167,38 @@ describe("plan catalogue", () => {
     // Naira is a regional price, not a conversion of the dollar price: ₦9,500
     // is not ₦5 × the FX rate, and it must not be recomputed from USD anywhere.
     expect(formatPlanPrice("starter", "NGN")).not.toBe("₦7");
+  });
+
+  it("charges Nigeria the naira list and every other country the dollar list", () => {
+    expect(currencyForCountry("NG")).toBe("NGN");
+    expect(currencyForCountry("ng")).toBe("NGN");
+    expect(currencyForCountry(" NG ")).toBe("NGN");
+    expect(currencyForCountry("US")).toBe("USD");
+    expect(currencyForCountry("GB")).toBe("USD");
+    expect(currencyForCountry("GH")).toBe("USD");
+    // An account that has not declared a country is billed in naira: it is the
+    // rail the merchant account can always settle, and it is a published price
+    // list rather than a conversion. Declaring a country moves it to dollars.
+    expect(currencyForCountry(null)).toBe("NGN");
+    expect(currencyForCountry(undefined)).toBe("NGN");
+    expect(currencyForCountry("")).toBe("NGN");
+  });
+
+  it("prices every commercial plan in both currencies, with no nulls", () => {
+    for (const tier of COMMERCIAL_PLAN_ORDER) {
+      for (const currency of ["NGN", "USD"] as const) {
+        const amount = PLAN_LIMITS[tier].price[currency];
+        expect(amount, `${tier}.${currency}`).not.toBeNull();
+        expect(Number.isInteger(amount), `${tier}.${currency} integers`).toBe(true);
+      }
+    }
+    // Naira is not a conversion of the dollar price: the two lists differ by
+    // more than a rounding error at every paid tier.
+    for (const tier of ["starter", "pro", "scale"] as const) {
+      const usd = PLAN_LIMITS[tier].price.USD!;
+      const ngn = PLAN_LIMITS[tier].price.NGN!;
+      expect(ngn / 100, `${tier} naira is a price, not a rate`).not.toBe(usd / 100);
+    }
   });
 
   it("falls back to Free for an unknown or missing tier", () => {

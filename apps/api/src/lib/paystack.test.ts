@@ -98,6 +98,8 @@ describe("Paystack client", () => {
       currency: "USD",
       reference: "ref_1",
       email: "a@b.test",
+      // Card only (ADR-063): no bank transfer, USSD or mobile money.
+      channels: ["card"],
     });
     await expect(
       initializeTransaction(
@@ -122,6 +124,41 @@ describe("Paystack client", () => {
       "https://api.paystack.co/transaction/verify/missing",
       expect.objectContaining({ method: "GET" })
     );
+  });
+
+  it("charges the naira list in naira, with the same card-only rails", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            status: true,
+            data: { authorization_url: "https://checkout.paystack.com/n", access_code: "ac" },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        )
+    );
+    await initializeTransaction(
+      { email: "a@b.test", amountCents: 950_000, currency: "NGN", reference: "ref_ngn" },
+      fetchMock as unknown as typeof fetch
+    );
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      amount: 950_000,
+      currency: "NGN",
+      channels: ["card"],
+      metadata: { currency: "NGN" },
+    });
+  });
+
+  it("refuses a naira row settled in dollars", () => {
+    // The two price lists are separate price points, so this is the wrong price,
+    // not a rounding difference.
+    expect(() =>
+      assertPaymentMatches(
+        { status: "success", amount: 950_000, currency: "NGN" },
+        { amountCents: 950_000, currency: "USD" }
+      )
+    ).toThrow(/Currency mismatch/);
   });
 
   it("sends refunds in integer minor units", async () => {

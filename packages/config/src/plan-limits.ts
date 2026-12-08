@@ -424,6 +424,22 @@ export function planWarningThresholds(tier: string | null | undefined): number[]
 }
 
 /** Format a price for display. `null` prints "Custom" — never "$0". */
+/**
+ * Which price list a customer is charged from (ADR-062).
+ *
+ * Nigeria pays the naira list; every other *declared* country pays the dollar
+ * list. An organization with no country on file is treated as Nigerian: it is
+ * the rail the merchant account can always settle, and naira is a separate
+ * price point rather than a conversion of the dollar one. Declaring a country
+ * is what moves an account to the dollar list — nothing is inferred from the
+ * card or the email domain.
+ */
+export function currencyForCountry(country: string | null | undefined): Currency {
+  const code = country?.trim().toUpperCase();
+  if (!code || code === "NG") return "NGN";
+  return "USD";
+}
+
 export function formatPlanPrice(tier: string | null | undefined, currency: Currency): string {
   const minor = planFor(tier).price[currency];
   if (minor === null) return "Custom";
