@@ -1397,7 +1397,14 @@ code changes that implement it.
 6. **Billing rail and cadence.** Paystack, 1.5% + ₦100 on local payments.
    Monthly by default; a 10% annual discount starts *after* launch. Quota
    warnings at 80% and hard stop at 100%. Naira prices are reviewed quarterly
-   against a ₦1,357.50/USD planning rate.
+   against a ₦1,357.50/USD planning rate. Paystack plan codes are
+   `PAYSTACK_PLAN_<TIER>`; `PAYSTACK_PLAN_PRO` is the Growth plan.
+7. **Existing Pro subscribers renew at the new price — owner decision,
+   2026-11-08.** $18 was a pre-launch figure. Pro subscribers are not re-priced
+   mid-term and are not charged retroactively; at their next renewal they pay
+   $19 (₦25,900 on the naira list) with notice first. `subscriptions` stores a
+   `planId` and provider ids and never an amount, so this is a Paystack plan at
+   $19 plus a switched env code, not a row migration.
 7. **Margins assume SES Essentials at $0.16 / 1,000 for every tier**, which is
    an *assumption, not an invoice*. At full quota: Starter $7.00 − $1.60 − $0.18
    − $0.25 = **$4.97 (71.0%)**; Growth $19 − $8.00 − $0.36 − $1.00 = **$9.72
@@ -1422,26 +1429,29 @@ code changes that implement it.
 **What did not change, deliberately.**
 
 - No enum migration. `growth` is not a database value; `pro` is.
-- No re-pricing of existing subscriptions. Pro subscribers stay at $18 until the
-  owner decides whether they move to $19, and that decision needs a Paystack plan
-  change, not a deploy.
+- No retroactive re-pricing. Pro subscribers move to $19 at the next renewal
+  with notice (7), never mid-term and never by a silent data change.
 - No AI metering, no overage top-ups, no annual discount: all three need schema
   that does not exist yet.
 - **API-key allowances** in the price book (1 / 5 / 15 / 30) are not in the
   catalogue: there is no per-plan API-key limit in the schema, so there is
   nothing to enforce or print.
 - **Free keeps 500 inbound emails** although the price book grants inbound only
-  from Starter. Calder's own internal tenant runs on the free tier; setting the
-  allowance to zero would take the product's own mailbox down. Owner decision
-  pending.
-- **Paid-tier daily caps (1,000 / 5,000 / 20,000)** are a proposal, not a number
-  from the price book. They are ten days of full-blast use at each monthly volume.
+  from Starter. **Confirmed 2026-11-08** as a deliberate exception: Calder's own
+  internal tenant runs on the free tier, so a zero would take the product's own
+  mailbox down.
+- **Paid-tier daily caps (1,000 / 5,000 / 20,000)** were not in the price book;
+  they are **confirmed as shipped** (2026-11-08): ten days of full-blast use at
+  each monthly volume, so a normal day never meets the cap.
 
 **Consequences.**
 
 - Two $2 products now exist: `CREDIT_PACKS` Small (1,000 sends) and 1,000 AI
   credits. They must not ship unlabelled; the overage table and the prepaid
   packs also overlap. Resolving that is a prerequisite for billing.
+- Checkout is still USD-only while the price book is regional. A Nigerian card
+  must be charged in naira, so paid checkout cannot be switched on until the
+  checkout path takes a currency per billing country.
 - The upgrade path is monotonic again: Free → Starter → Growth → Scale, with
   Scale capped like every other plan. `upgradeTierFor` therefore returns a
   pointer at every tier except the top one.

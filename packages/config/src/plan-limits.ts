@@ -132,10 +132,9 @@ export const PLAN_LIMITS: Record<PlanTier, PlanLimit> = {
     seats: 1,
     retentionDays: 7,
     gmailSenders: 2,
-    // ADR-062's price book puts inbound email on Starter and above. It is left
-    // here because Calder's own internal tenant runs on the free tier, so
-    // setting this to zero would take the product's own mailbox down. Owner
-    // decision pending; the entitlement is real either way.
+    // Owner-approved exception (2026-11-08): ADR-062's price book puts inbound
+    // email on Starter and above, but Calder's own internal tenant runs on the
+    // free tier, so a zero here would take the product's own mailbox down.
     inboundEmailsPerMonth: 500,
     receivingDomains: 1,
     inboundStorageMb: 100,

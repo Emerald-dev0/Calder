@@ -65,13 +65,16 @@ offering**. Its catalogue entry and database enum value are retained so existing
 subscriptions keep resolving to its real limits; it is not sold, not shown on
 `/pricing`, and cannot be assigned through any workflow. See §6.
 
-Two numbers in the table are a proposal, not a decision, because the price book
-does not state them: the daily submission caps for the paid tiers
-(1,000 / 5,000 / 20,000 — ten days of full-blast use at the monthly volume).
-Free's 100/day is from the price book. Free also keeps a 500 inbound email
-allowance that the price book does not grant, because Calder's own internal
-tenant runs on the free tier and turning it off would take the product's own
-mailbox down.
+The paid daily caps (1,000 / 5,000 / 20,000) are **confirmed 2026-11-08**. The
+price book did not state them; they are ten days of full-blast use at each
+monthly volume, so a customer who spreads sends across the month never meets the
+cap, and one who front-loads a launch day has 10× headroom over a normal day.
+Free's 100/day is from the price book itself.
+
+Free also keeps a **500 inbound email** allowance that the price book does not
+grant. Confirmed 2026-11-08 as a deliberate exception: Calder's own internal
+tenant runs on the free tier, so a zero there would take the product's own
+mailbox down. Starter and above follow the price book.
 
 The API-key allowances quoted in the price book (1 / 5 / 15 / 30) are **not in
 the catalogue**: there is no per-plan API-key limit in the schema, so there is
@@ -140,6 +143,12 @@ reaches it and then stops.
 - Reprice triggers are calendar-reviewed quarterly: sustained NGN/USD drift
   (>15%), SES price change, or a material shift in the unit-economics model
   below.
+
+Checkout has not caught up with the currency decision: it is **USD only**
+(`assertUsd` in `apps/api/src/services/billing.ts`). A Nigerian card must be
+charged naira by Paystack, so the checkout path needs a currency decision per
+billing country before paid checkout is switched on. Paystack plan codes are
+`PAYSTACK_PLAN_<TIER>` — Starter, Pro (sold as Growth) and Scale.
 
 ## 2a. Payment processor fees (Bachs, verified 2026-10-22)
 
@@ -296,12 +305,16 @@ are modelled separately: contacts cost storage and support, not delivery.
    `assertAssignableTier` rejects `premium` and unknown strings before any
    write, in both the admin API (`400 plan_not_assignable`) and the
    control-plane grant action. `upgradeTierFor` never points at a retired tier.
-2. **Existing subscriptions.** Starter (10,000) and Pro (50,000) keep their
-   volumes. Pro is *named* Growth from this revision and its price moves from
-   $18 to $19; **existing Pro subscribers are not re-priced retroactively** —
-   that is an owner decision with notice, and it needs a Paystack plan change
-   plus a migration of any live subscription row. Existing Premium (250,000)
-   organizations are not downgraded and keep their limits.
+2. **Existing subscriptions — decided 2026-11-08.** Starter (10,000) and Pro
+   (50,000) keep their volumes. Pro is *named* Growth from this revision and its
+   price moves from $18 to $19: **existing Pro subscribers move to $19 at their
+   next renewal**, with notice before it happens and no retroactive charge.
+   Mechanically that is a new Paystack plan at $19 plus a switched
+   `PAYSTACK_PLAN_PRO` — the `subscriptions` table stores `planId` and the
+   provider ids, never an amount, so no row has a stale price baked into it.
+   Billing is disabled today, so nobody is charged anything until checkout is
+   turned on. Existing Premium (250,000) organizations are not downgraded and
+   keep their limits.
 3. **Marketing page — resolved 2026-11-08.** `/pricing` renders the four
    commercial cards from the catalogue, and a test fails if a retired tier
    reappears in the marketing data.

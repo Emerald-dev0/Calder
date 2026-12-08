@@ -15,6 +15,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import {
+  COMMERCIAL_PLAN_ORDER,
   CREDIT_PACKS,
   DAILY_BURST_PASS,
   assertAssignableTier,
@@ -81,8 +82,21 @@ function assertUsd(): void {
   }
 }
 
-export function paystackPlanCode(tier: "starter" | "pro"): string {
-  const code = process.env[tier === "starter" ? "PAYSTACK_PLAN_STARTER" : "PAYSTACK_PLAN_PRO"];
+/**
+ * Tiers a customer can buy: every commercial plan except Free. The ids are the
+ * database tiers, so `pro` is the env var `PAYSTACK_PLAN_PRO` and the plan a
+ * customer sees as **Growth** (ADR-062). Scale is on sale again, so it is not a
+ * special case any more: each tier is `PAYSTACK_PLAN_<TIER>`.
+ */
+type PaidTier = Exclude<(typeof COMMERCIAL_PLAN_ORDER)[number], "free">;
+const PAID_TIERS = COMMERCIAL_PLAN_ORDER.filter((tier): tier is PaidTier => tier !== "free");
+
+function isPaidTier(tier: string | null | undefined): tier is PaidTier {
+  return Boolean(tier) && (PAID_TIERS as readonly string[]).includes(tier as string);
+}
+
+export function paystackPlanCode(tier: PaidTier): string {
+  const code = process.env[`PAYSTACK_PLAN_${tier.toUpperCase()}`];
   if (!code) {
     throw new BillingError(
       "plan_not_configured",
@@ -130,10 +144,11 @@ export async function createCheckout(
     productId = "daily_burst_pass";
   } else {
     const tier = input.tier as PlanTier;
-    if (!tier || !["starter", "pro"].includes(tier)) {
+    if (!isPaidTier(tier)) {
       throw new BillingError(
         "tier_not_purchasable",
-        "Only Starter and Pro can be purchased. Retired plans remain historical only.",
+        "Only Starter, Growth and Scale can be purchased. Free needs no checkout and " +
+          "retired plans remain historical only.",
         400
       );
     }
@@ -144,7 +159,7 @@ export async function createCheckout(
     }
     amountCents = price;
     productId = tier;
-    planCode = paystackPlanCode(tier as "starter" | "pro");
+    planCode = paystackPlanCode(tier);
   }
 
   const reference = `cal_${input.kind}_${randomUUID().replace(/-/g, "").slice(0, 20)}`;
@@ -317,10 +332,11 @@ async function activateSubscription(
 }
 
 /** Map a Paystack plan code back to our tier. Unknown codes stay unlinked. */
-function tierForPlanCode(code: string | undefined): "starter" | "pro" | null {
+function tierForPlanCode(code: string | undefined): PaidTier | null {
   if (!code) return null;
-  if (code === process.env.PAYSTACK_PLAN_STARTER) return "starter";
-  if (code === process.env.PAYSTACK_PLAN_PRO) return "pro";
+  for (const tier of PAID_TIERS) {
+    if (code === process.env[`PAYSTACK_PLAN_${tier.toUpperCase()}`]) return tier;
+  }
   return null;
 }
 
