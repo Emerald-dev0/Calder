@@ -1310,3 +1310,48 @@ enabled, refuse with `usd_not_enabled`.
 **Consequences.** Live USD sales remain blocked until the owner confirms account
 enablement, settlement currency, fees and recurring-USD support. Mocked tests do
 not prove a live merchant account.
+
+## ADR-061 — Email only; lifecycle automation is the next product area (2026-12-08)
+
+**Context.** The PRD promised expansion into "a broader communication layer
+(OTP, SMS, push)", and §16 listed both marketing automation and an AI layer
+under "what we will not do". That was written for a launch whose risk was
+scope. The risk has moved: a transactional sender with no reason to be chosen
+over SES, Resend or MailerSend competes on price and reliability, where a solo
+founder cannot win. Lifecycle engagement — a waitlist that stays interested
+until launch — is a problem those products do not solve, and it is built from
+the parts this repository already has (templates, sends, inbound, suppression,
+unsubscribe, a durable queue).
+
+**Decision.**
+
+1. **Email only.** No SMS, no WhatsApp, no push. Not in the roadmap, not in
+   launch copy, not "later". Multi-channel is a different company with a
+   different compliance surface (NCC/DND, sender-ID registration, per-channel
+   consent). Removed from PRD §1 and §16.
+2. **Lifecycle automation is the next product area**, and waitlist engagement
+   is its flagship use case rather than a template in a gallery.
+3. **AI drafts, humans activate.** The AI layer produces workflow rows — a
+   strategy, a sequence, suggested delays — which a founder reviews and turns
+   on. No path exists by which a model schedules a send that a person did not
+   approve. "AI that emails your customers on its own" is a support incident
+   waiting for a calendar slot.
+4. **The engine comes before the intelligence.** Triggers, waits, per-contact
+   enrolment and idempotent scheduling are the primitive; a natural-language
+   front end over a missing primitive produces confident nonsense.
+
+**Consequences.**
+
+- `marketing_automations`, `marketing_templates` and `segments` move from
+  `not_supported` to `coming_soon`: in scope, still refusing every request,
+  still labelled Coming Soon. The registry keeps them `mvp: false` until they
+  work.
+- The marketing suite (`broadcasts`, `audiences`, `contacts`) stays
+  `coming_soon`. Automation without contacts is a shell, and both need the
+  consent model before either can send.
+- Every send the engine produces must be as traceable as a transactional API
+  send: same email row, same idempotency, same suppression and unsubscribe
+  path. A second delivery pipeline is not a shortcut, it is a second set of
+  bugs.
+- Honest cost: this is the largest feature since sending itself, it is not in
+  the current MVP, and it does not get to delay anything already promised.

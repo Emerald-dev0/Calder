@@ -14,6 +14,10 @@ Primitives: Transactional email (live) + marketing email (in development)
 > and in some cases partly coded, but they are **not in this release**: their
 > APIs and dashboard surfaces are disabled and labelled Coming Soon.
 >
+> **ADR-061 (2026-12-08).** Calder is **email only**: no SMS, WhatsApp or push,
+> now or as a promised expansion. The next product area is lifecycle automation,
+> and AI drafts into it — it never activates a sequence on its own.
+>
 > Pricing in §11 is reconciled with `packages/config/src/plan-limits.ts` and
 > ADR-057 (2026-11-08): exactly **three commercial plans** — Beginner, Starter and
 > Pro. Premium and Scale are **retired**; their historical rows and limits remain
@@ -22,7 +26,7 @@ Primitives: Transactional email (live) + marketing email (in development)
 
 ## 1. Summary
 
-Calder is developer-first communication infrastructure, starting with transactional email and designed to expand into a broader communication layer (OTP, SMS, push) without architectural rework.
+Calder is email infrastructure for applications: transactional mail first, then lifecycle engagement. It is **email only** — no SMS, no WhatsApp, no push, neither now nor as a promised expansion (ADR-061). Growth comes from depth in email — sending, receiving, engagement, automation — not from adding channels.
 
 Positioning: **Calder, email infrastructure for applications.** Transactional mail (OTPs, resets, receipts, alerts) and marketing mail (campaigns, lifecycle) on two streams over one pipeline, one API, one event log. Differentiation comes from developer experience + domain intelligence + debuggability + separate-stream reputation + two locally-priced currencies + distinctive design, combined, not any single feature.
 
@@ -155,7 +159,7 @@ Prefer CLI tooling (GitHub CLI, Vercel CLI, database migration CLIs, etc.) over 
 
 ## 16. What we will NOT do
 
-Immediately: build microservices everywhere, support every email provider, build SMS/push, build marketing automation, build a complex AI layer, add trendy dependencies without reason, expose internal services publicly, create documentation nobody reads, let AI agents invent architecture or visual style outside `docs/DESIGN.md`, optimize for imaginary scale.
+Immediately: build microservices everywhere, support every email provider, add SMS/WhatsApp/push channels, build every automation shape before one works end to end, build a complex AI layer before the engine it writes into exists, add trendy dependencies without reason, expose internal services publicly, create documentation nobody reads, let AI agents invent architecture or visual style outside `docs/DESIGN.md`, optimize for imaginary scale.
 
 ## 17. Decision log
 
