@@ -463,7 +463,7 @@ export async function organizationRows(limit = 200): Promise<OrgSummary[]> {
       })
       .from(subscriptions)
       .where(eq(subscriptions.status, "active")),
-    db.select().from(planPrices).where(eq(planPrices.currency, "NGN")),
+    db.select().from(planPrices).where(eq(planPrices.currency, "USD")),
     db.select().from(plans),
   ]);
   const membersBy = new Map(memberCounts.map((m) => [m.organizationId, Number(m.value)]));
@@ -508,7 +508,7 @@ export async function orgDetail(orgId: string) {
       .where(eq(subscriptions.organizationId, orgId))
       .orderBy(desc(subscriptions.createdAt)),
     db.select().from(plans),
-    db.select().from(planPrices).where(eq(planPrices.currency, "NGN")),
+    db.select().from(planPrices).where(eq(planPrices.currency, "USD")),
     db
       .select()
       .from(usageRecords)
@@ -592,7 +592,7 @@ export async function billingOverview(): Promise<BillingOverview> {
     .from(subscriptions)
     .where(eq(subscriptions.status, "active"));
   const [priceRows, planRows, pastDue, canceled, trialing, newSubs] = await Promise.all([
-    db.select().from(planPrices).where(eq(planPrices.currency, "NGN")),
+    db.select().from(planPrices).where(eq(planPrices.currency, "USD")),
     db.select().from(plans),
     scalar(
       db.select({ value: count() }).from(subscriptions).where(eq(subscriptions.status, "past_due"))
@@ -642,7 +642,7 @@ export async function billingOverview(): Promise<BillingOverview> {
         (priceRows.find((p) => planById.get(p.planId)?.tier === tier)?.amountCents ?? 0) * v.orgs,
     })),
     newSubsByMonth: newSubs.map((r) => ({ month: r.month, count: Number(r.count) })),
-    currency: "NGN",
+    currency: "USD",
   };
 }
 
@@ -655,7 +655,7 @@ export async function subscriptionRows(limit = 100) {
       plan: plans,
       price: sql<
         number | null
-      >`(select amount_cents from plan_prices pp where pp.plan_id = ${plans.id} and pp.currency = 'NGN' limit 1)`,
+      >`(select amount_cents from plan_prices pp where pp.plan_id = ${plans.id} and pp.currency = 'USD' limit 1)`,
     })
     .from(subscriptions)
     .innerJoin(organizations, eq(subscriptions.organizationId, organizations.id))

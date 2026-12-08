@@ -24,7 +24,7 @@ const DIFFERENCES = [
     "Often bundled into the sending API",
     "A separate stream: own audiences, own consent, own reputation, same account",
   ],
-  ["Pricing", "USD, overages", "NGN + USD, hard limits, no surprise bills"],
+  ["Pricing", "USD, overages", "USD, hard limits, no surprise bills"],
 ] as const;
 
 export default function MigratePage() {

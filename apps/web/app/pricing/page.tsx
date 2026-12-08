@@ -48,7 +48,7 @@ export default function PricingPage() {
               <br />
               <br />
               <strong>
-                5,000 emails every month at ₦0, with up to 500 accepted live sends per UTC day.
+                5,000 emails every month at $0, with up to 500 accepted live sends per UTC day.
               </strong>{" "}
               No credit card. No trial clock. No surprise overages.
             </>

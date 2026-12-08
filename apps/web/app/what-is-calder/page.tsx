@@ -37,7 +37,7 @@ const FACTS: Array<[string, string]> = [
   ],
   [
     "Pricing",
-    `Beginner is free: ${planSummary("beginner")}. Starter is ${planPrice("starter", "USD")} or ${planPrice("starter", "NGN")} for 10,000 emails. Pro is ${planPrice("pro", "USD")} or ${planPrice("pro", "NGN")} for 50,000. These are planned prices; paid checkout is not available yet. Naira and dollar prices are set separately, not converted. Premium and Scale are retired and no longer sold.`,
+    `Beginner is free: ${planSummary("beginner")}. Starter is ${planPrice("starter")} for 10,000 emails. Pro is ${planPrice("pro")} for 50,000. These are planned prices in US dollars; paid checkout is not available yet. Premium and Scale are retired and no longer sold.`,
   ],
   [
     "Evidence",

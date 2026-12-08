@@ -81,9 +81,13 @@ describe("ranges", () => {
 });
 
 describe("formatters", () => {
-  it("formats money in NGN", () => {
-    expect(fmtMoney(2500000)).toBe("₦25,000");
+  it("formats money, defaulting to the currency we actually charge", () => {
+    // USD is the commercial currency (ADR-058). Naira is owner-held reference
+    // data now, so it has to be asked for explicitly rather than inherited by
+    // accident from a default.
+    expect(fmtMoney(1600)).toBe("$16");
     expect(fmtMoney(1600, "USD")).toBe("$16");
+    expect(fmtMoney(2500000, "NGN")).toBe("₦25,000");
   });
   it("formats percentages defensively", () => {
     expect(fmtPct(98.74)).toBe("98.7%");

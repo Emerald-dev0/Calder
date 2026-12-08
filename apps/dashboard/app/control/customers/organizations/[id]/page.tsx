@@ -82,8 +82,8 @@ export default async function OrgDetailPage({ params }: { params: Promise<{ id: 
         />
         <Stat
           label="Monthly list price"
-          value={monthlyCents ? fmtMoney(monthlyCents) : "₦0"}
-          hint="NGN · not collected revenue"
+          value={monthlyCents ? fmtMoney(monthlyCents) : "$0"}
+          hint="USD · not collected revenue"
         />
         <Stat label="Members" value={fmtInt(members.length)} />
         <Stat

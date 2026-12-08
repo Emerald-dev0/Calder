@@ -56,7 +56,7 @@ export function Pricing() {
                 {plan.popular && <span className="price-flag">Most popular</span>}
               </div>
               <div className="price-amount">
-                {plan.price.USD}
+                {plan.price}
                 {plan.volumeRaw !== null && <small>/ month</small>}
               </div>
               <p className="price-promise">{plan.promise}</p>

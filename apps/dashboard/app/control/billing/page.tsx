@@ -25,7 +25,7 @@ export default async function BillingOverviewPage() {
       />
 
       <div className="cp-stats">
-        <Stat label="MRR" value={fmtMoney(billing.mrrCents)} hint="NGN · active subscriptions" />
+        <Stat label="MRR" value={fmtMoney(billing.mrrCents)} hint="USD · active subscriptions" />
         <Stat label="ARR (run-rate)" value={fmtMoney(billing.mrrCents * 12)} hint="MRR × 12" />
         <Stat
           label="Paying customers"
@@ -103,7 +103,7 @@ export default async function BillingOverviewPage() {
             }))}
           />
           <p className="cp-panel-caption" style={{ padding: "8px 16px 6px" }}>
-            Bars show organization counts; labels show list-price revenue per tier (NGN plan
+            Bars show organization counts; labels show list-price revenue per tier (USD plan
             prices). Checkout charges in USD, so this is catalogue value, not collected cash — the
             collected figure comes from verified payment rows above.
           </p>

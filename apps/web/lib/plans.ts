@@ -1,10 +1,11 @@
 /**
  * Calder pricing, single source of truth for every public surface.
  *
- * Rules this file encodes (see docs/PRICING.md):
- * - ₦ and $ figures are Calder's own local prices, not live FX conversions.
- *   A Nigerian customer pays the naira price; a US customer pays the dollar
- *   price. Neither one moves when the exchange rate does.
+ * Rules this file encodes (see docs/PRICING.md, ADR-058):
+ * - **USD only.** Commercial prices are fixed dollar amounts, not currency
+ *   conversions, and no naira figure is printed, offered or charged anywhere on
+ *   the commercial surface. The naira values still sit in `plan-limits.ts` as
+ *   owner-held reference data; they are not part of the offer.
  * - Exactly three plans are sold: Beginner, Starter and Pro. Premium and Scale
  *   are retired from the commercial catalogue; their historical subscriptions
  *   are unaffected and are resolved by `@calder/config/plan-limits`, never by
@@ -22,7 +23,6 @@ import { PLAN_LIMITS, formatPlanPrice, type PlanTier } from "@calder/config/plan
 import { CREDIT_PACKS, DAILY_BURST_PASS, formatUsdCents } from "@calder/config";
 import { SIGNUP_URL } from "./site";
 
-export type Currency = "NGN" | "USD";
 export type PlanId = "beginner" | "starter" | "pro";
 
 /**
@@ -42,12 +42,10 @@ function count(n: number | null): string {
   return n === null ? "Custom" : n.toLocaleString("en-US");
 }
 
-/** The price a customer pays, printed from the catalogue. */
-export function planPrice(id: PlanId, currency: Currency): string {
-  return formatPlanPrice(TIER_OF[id], currency);
+/** The price a customer pays, printed from the catalogue. USD only (ADR-058). */
+export function planPrice(id: PlanId): string {
+  return formatPlanPrice(TIER_OF[id], "USD");
 }
-
-const price = planPrice;
 
 /** "5,000 emails, 3 projects, 2 domains" — the phrase docs and metadata use. */
 export function planSummary(id: PlanId): string {
@@ -75,7 +73,8 @@ export interface Plan {
   promise: string;
   /** Who the plan is for, in plain words. */
   audience: string;
-  price: { NGN: string; USD: string };
+  /** The one price we sell at, printed from the catalogue: USD, never ₦. */
+  price: string;
   /** Emails per month, already formatted. */
   volume: string;
   /** Daily submission ceiling, already formatted ("500 / day"). */
@@ -103,7 +102,7 @@ export const PLANS: Plan[] = [
     promise: "Build without worrying about the bill.",
     audience:
       "For personal projects, prototypes, early products, and developers getting their first application communication into production.",
-    price: { NGN: price("beginner", "NGN"), USD: price("beginner", "USD") },
+    price: planPrice("beginner"),
     volume: volumeText("beginner"),
     volumeRaw: catalogue("beginner").emailsPerMonth,
     daily: `${count(catalogue("beginner").dailySendCap)} / day`,
@@ -133,7 +132,7 @@ export const PLANS: Plan[] = [
     promise: "Start small, grow built-in.",
     audience:
       "For side projects and early-stage products ready to move beyond the free tier into higher quotas and more sending capacity.",
-    price: { NGN: price("starter", "NGN"), USD: price("starter", "USD") },
+    price: planPrice("starter"),
     volume: volumeText("starter"),
     volumeRaw: catalogue("starter").emailsPerMonth,
     daily: `${count(catalogue("starter").dailySendCap)} / day`,
@@ -161,7 +160,7 @@ export const PLANS: Plan[] = [
     name: "Pro",
     promise: "Ship with confidence.",
     audience: "For products moving beyond development and into real usage.",
-    price: { NGN: price("pro", "NGN"), USD: price("pro", "USD") },
+    price: planPrice("pro"),
     volume: volumeText("pro"),
     volumeRaw: catalogue("pro").emailsPerMonth,
     daily: `${count(catalogue("pro").dailySendCap)} / day`,

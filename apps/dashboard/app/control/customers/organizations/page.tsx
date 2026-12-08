@@ -41,7 +41,7 @@ export default async function OrganizationsPage({
         <Stat
           label="MRR (filtered)"
           value={fmtMoney(paying.reduce((n, o) => n + (o.monthlyCents ?? 0), 0))}
-          hint="NGN, active subscriptions"
+          hint="USD, active subscriptions"
         />
       </div>
 

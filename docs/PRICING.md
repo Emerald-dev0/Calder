@@ -16,6 +16,21 @@ marketing site (`apps/web/lib/plans.ts` is a projection of it) and the database
 seed. See `docs/DECISIONS.md` ADR-024 for the original decision, ADR-045 for the
 five-tier revision, and **ADR-057** for the retirement of Premium and Scale.
 
+### How a price change reaches the database
+
+Prices are configuration in three places, in this order: `plan-limits.ts` and
+`credits.ts` are the source, the marketing site projects from them, and the
+`plans`/`plan_prices` rows are the copy the dashboard reads.
+
+`pnpm --filter @calder/db seed` **upserts** those rows by fixed id, so editing
+the catalogue and re-running it corrects the database instead of leaving the
+first seeded amount authoritative forever. Before this, `onConflictDoNothing`
+meant a price change silently applied to the website and not to the catalogue —
+the two then disagreed, and only one of them was visible to a customer.
+
+Naira rows remain in the catalogue as owner-held reference data. They are not
+printed, not offered and not charged (ADR-058); the control plane reads USD.
+
 ## 1. The model
 
 |                   |  Beginner | Starter |     Pro |

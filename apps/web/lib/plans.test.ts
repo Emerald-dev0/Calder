@@ -41,13 +41,11 @@ describe("marketing plans match the commercial catalogue", () => {
   it("prices every plan from the catalogue", () => {
     for (const plan of PLANS) {
       const tier = TIER_OF[plan.id];
-      expect(plan.price.NGN, `${plan.id} NGN`).toBe(formatPlanPrice(tier, "NGN"));
-      expect(plan.price.USD, `${plan.id} USD`).toBe(formatPlanPrice(tier, "USD"));
+      expect(plan.price, `${plan.id}`).toBe(formatPlanPrice(tier, "USD"));
     }
-    expect(planPrice("starter", "NGN")).toBe("₦5,000");
-    expect(planPrice("starter", "USD")).toBe("$5");
-    expect(planPrice("pro", "NGN")).toBe("₦20,000");
-    expect(planPrice("pro", "USD")).toBe("$18");
+    expect(planPrice("starter")).toBe("$5");
+    expect(planPrice("pro")).toBe("$18");
+    expect(planPrice("beginner")).toBe("$0");
   });
 
   it("prints the catalogue's volumes and resource counts", () => {
@@ -112,7 +110,7 @@ describe("marketing plans match the commercial catalogue", () => {
     expect(data.offers.length).toBeGreaterThan(0);
     for (const offer of data.offers) {
       expect(offer.price, offer.name).toMatch(/^\d+(\.\d+)?$/);
-      expect(offer.priceCurrency, offer.name).toMatch(/^(NGN|USD)$/);
+      expect(offer.priceCurrency, offer.name).toBe("USD");
     }
     // Paid checkout is unavailable, so only the free plan is a live offer.
     expect(data.offers.every((o) => o.name.startsWith("Beginner"))).toBe(true);

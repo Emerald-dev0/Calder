@@ -90,7 +90,20 @@ export async function seedPlans(): Promise<void> {
           amountCents: price.amountCents,
           interval: "month",
         })
-        .onConflictDoNothing();
+        .onConflictDoUpdate({
+          target: planPrices.id,
+          // A price is configuration, and configuration has to be correctable.
+          // `onConflictDoNothing` made the first seed authoritative forever:
+          // changing `plan-limits.ts` and re-running the seed left the old
+          // amount in the catalogue, so the database and the source of truth
+          // silently disagreed. Updating is the whole point of re-seeding.
+          set: {
+            planId: existing.id,
+            currency: price.currency,
+            amountCents: price.amountCents,
+            interval: "month",
+          },
+        });
     }
   }
 }
