@@ -555,7 +555,7 @@ gate("senders (live Postgres)", async () => {
     const { PLAN_LIMITS } = await import("@calder/config");
     const limit = PLAN_LIMITS.free.senders!;
 
-    // Fill the organization to its Beginner allowance. Every sender must be
+    // Fill the organization to its Free allowance. Every sender must be
     // real: the service validates the domain and writes a row.
     const usage = await organizationResourceUsage(getDb(), orgA);
     for (let i = usage.senders; i < limit; i++) {
@@ -581,7 +581,7 @@ gate("senders (live Postgres)", async () => {
     expect(refusal).toBeInstanceOf(Object);
     expect(refusal.code).toBe("plan_limit_reached");
     expect(refusal.resource).toBe("senders");
-    expect(refusal.message).toMatch(/Beginner/);
+    expect(refusal.message).toMatch(/Free/);
     expect(refusal.message).toMatch(/sender identities/);
     expect(refusal.upgradeTier).toBeTruthy();
 
