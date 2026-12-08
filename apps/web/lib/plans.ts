@@ -1,12 +1,11 @@
 /**
  * Calder pricing, single source of truth for every public surface.
  *
- * Rules this file encodes (see docs/PRICING.md, ADR-058):
- * - **USD only.** Commercial prices are fixed dollar amounts, not currency
- *   conversions, and no naira figure is printed, offered or charged anywhere on
- *   the commercial surface. The naira values still sit in `plan-limits.ts` as
- *   owner-held reference data; they are not part of the offer.
- * - Exactly three plans are sold: Beginner, Starter and Pro. Premium and Scale
+ * Rules this file encodes (see docs/PRICING.md):
+ * - ₦ and $ figures are Calder's own local prices, not live FX conversions.
+ *   A Nigerian customer pays the naira price; a US customer pays the dollar
+ *   price. Neither one moves when the exchange rate does.
+ * - Exactly four plans are sold: Free, Starter, Growth and Scale. Premium
  *   are retired from the commercial catalogue; their historical subscriptions
  *   are unaffected and are resolved by `@calder/config/plan-limits`, never by
  *   this marketing file.
@@ -23,16 +22,23 @@ import { PLAN_LIMITS, formatPlanPrice, type PlanTier } from "@calder/config/plan
 import { CREDIT_PACKS, DAILY_BURST_PASS, formatUsdCents } from "@calder/config";
 import { SIGNUP_URL } from "./site";
 
-export type PlanId = "beginner" | "starter" | "pro";
+export type Currency = "NGN" | "USD";
+export type PlanId = "free" | "starter" | "growth" | "scale";
 
 /**
  * Marketing plan id → catalogue tier. The database still calls the entry tier
- * `free`; the name a customer reads is "Beginner" everywhere.
+ * `free`; the name a customer reads is "Free" everywhere.
+ */
+/**
+ * Public plan ids are not tier ids. Customers read Growth and Scale; the
+ * database still stores `pro` and `scale` respectively. This map is the only
+ * place the two vocabularies meet.
  */
 const TIER_OF: Record<PlanId, PlanTier> = {
-  beginner: "free",
+  free: "free",
   starter: "starter",
-  pro: "pro",
+  growth: "pro",
+  scale: "scale",
 };
 
 const catalogue = (id: PlanId) => PLAN_LIMITS[TIER_OF[id]];
@@ -42,12 +48,14 @@ function count(n: number | null): string {
   return n === null ? "Custom" : n.toLocaleString("en-US");
 }
 
-/** The price a customer pays, printed from the catalogue. USD only (ADR-058). */
-export function planPrice(id: PlanId): string {
-  return formatPlanPrice(TIER_OF[id], "USD");
+/** The price a customer pays, printed from the catalogue. */
+export function planPrice(id: PlanId, currency: Currency): string {
+  return formatPlanPrice(TIER_OF[id], currency);
 }
 
-/** "5,000 emails, 3 projects, 2 domains" — the phrase docs and metadata use. */
+const price = planPrice;
+
+/** "10,000 emails, 3 projects, 2 domains" — the phrase docs and metadata use. */
 export function planSummary(id: PlanId): string {
   const p = catalogue(id);
   return `${count(p.emailsPerMonth)} emails, ${count(p.projects)} projects, ${count(p.domains)} domains`;
@@ -73,8 +81,7 @@ export interface Plan {
   promise: string;
   /** Who the plan is for, in plain words. */
   audience: string;
-  /** The one price we sell at, printed from the catalogue: USD, never ₦. */
-  price: string;
+  price: { NGN: string; USD: string };
   /** Emails per month, already formatted. */
   volume: string;
   /** Daily submission ceiling, already formatted ("500 / day"). */
@@ -97,31 +104,31 @@ export interface Plan {
 
 export const PLANS: Plan[] = [
   {
-    id: "beginner",
-    name: "Beginner",
+    id: "free",
+    name: "Free",
     promise: "Build without worrying about the bill.",
     audience:
       "For personal projects, prototypes, early products, and developers getting their first application communication into production.",
-    price: planPrice("beginner"),
-    volume: volumeText("beginner"),
-    volumeRaw: catalogue("beginner").emailsPerMonth,
-    daily: `${count(catalogue("beginner").dailySendCap)} / day`,
-    projects: count(catalogue("beginner").projects),
-    domains: count(catalogue("beginner").domains),
-    team: count(catalogue("beginner").seats),
+    price: { NGN: price("free", "NGN"), USD: price("free", "USD") },
+    volume: volumeText("free"),
+    volumeRaw: catalogue("free").emailsPerMonth,
+    daily: `${count(catalogue("free").dailySendCap)} / day`,
+    projects: count(catalogue("free").projects),
+    domains: count(catalogue("free").domains),
+    team: count(catalogue("free").seats),
     highlights: [
       "Transactional email",
       "REST API",
       "Idempotency",
       "Scoped API keys",
       "Signed webhooks",
-      `${count(catalogue("beginner").domains)} sending domains`,
-      `${count(catalogue("beginner").senders)} sender identities`,
-      `${count(catalogue("beginner").projects)} projects`,
+      `${count(catalogue("free").domains)} sending domains`,
+      `${count(catalogue("free").senders)} sender identities`,
+      `${count(catalogue("free").projects)} projects`,
       "Delivery logs",
       "Basic analytics",
       "Batch and scheduled sending",
-      `${count(catalogue("beginner").seats)} team member`,
+      `${count(catalogue("free").seats)} team member`,
     ],
     cta: "Start free",
     ctaHref: SIGNUP_URL,
@@ -132,7 +139,7 @@ export const PLANS: Plan[] = [
     promise: "Start small, grow built-in.",
     audience:
       "For side projects and early-stage products ready to move beyond the free tier into higher quotas and more sending capacity.",
-    price: planPrice("starter"),
+    price: { NGN: price("starter", "NGN"), USD: price("starter", "USD") },
     volume: volumeText("starter"),
     volumeRaw: catalogue("starter").emailsPerMonth,
     daily: `${count(catalogue("starter").dailySendCap)} / day`,
@@ -140,7 +147,7 @@ export const PLANS: Plan[] = [
     domains: count(catalogue("starter").domains),
     team: count(catalogue("starter").seats),
     highlights: [
-      "Everything in Beginner",
+      "Everything in Free",
       "10,000 emails / month",
       "3 projects",
       "3 sending domains",
@@ -156,48 +163,75 @@ export const PLANS: Plan[] = [
     ctaHref: SIGNUP_URL,
   },
   {
-    id: "pro",
-    name: "Pro",
+    id: "growth",
+    name: "Growth",
     promise: "Ship with confidence.",
     audience: "For products moving beyond development and into real usage.",
-    price: planPrice("pro"),
-    volume: volumeText("pro"),
-    volumeRaw: catalogue("pro").emailsPerMonth,
-    daily: `${count(catalogue("pro").dailySendCap)} / day`,
-    projects: count(catalogue("pro").projects),
-    domains: count(catalogue("pro").domains),
-    team: count(catalogue("pro").seats),
+    price: { NGN: price("growth", "NGN"), USD: price("growth", "USD") },
+    volume: volumeText("growth"),
+    volumeRaw: catalogue("growth").emailsPerMonth,
+    daily: `${count(catalogue("growth").dailySendCap)} / day`,
+    projects: count(catalogue("growth").projects),
+    domains: count(catalogue("growth").domains),
+    team: count(catalogue("growth").seats),
     highlights: [
       "Everything in Starter",
       "50,000 emails / month",
-      `${count(catalogue("pro").projects)} projects`,
-      `${count(catalogue("pro").domains)} sending domains`,
-      `${count(catalogue("pro").senders)} sender identities`,
+      `${count(catalogue("growth").projects)} projects`,
+      `${count(catalogue("growth").domains)} sending domains`,
+      `${count(catalogue("growth").senders)} sender identities`,
       "Signed webhooks with retries",
       "Delivery trends",
       "Advanced delivery history",
       "Suppression and unsubscribe controls",
-      `${count(catalogue("pro").seats)} team members`,
+      `${count(catalogue("growth").seats)} team members`,
       "Email support",
     ],
     plannedHighlights: ["Queue visibility", "Rate-limit controls", "Roles and permissions"],
-    cta: "Choose Pro",
+    cta: "Choose Growth",
     ctaHref: SIGNUP_URL,
     popular: true,
+  },
+  {
+    id: "scale",
+    name: "Scale",
+    promise: "High volume, predictable bill.",
+    audience:
+      "For established products sending at volume, where the monthly quota is a capacity plan rather than a guess.",
+    price: { NGN: price("scale", "NGN"), USD: price("scale", "USD") },
+    volume: volumeText("scale"),
+    volumeRaw: catalogue("scale").emailsPerMonth,
+    daily: `${count(catalogue("scale").dailySendCap)} / day`,
+    projects: count(catalogue("scale").projects),
+    domains: count(catalogue("scale").domains),
+    team: count(catalogue("scale").seats),
+    highlights: [
+      "Everything in Growth",
+      "200,000 emails / month",
+      `${count(catalogue("scale").projects)} projects`,
+      `${count(catalogue("scale").domains)} sending domains`,
+      `${count(catalogue("scale").senders)} sender identities`,
+      `${count(catalogue("scale").seats)} team members`,
+      `${count(catalogue("scale").retentionDays)}-day delivery history`,
+      "Priority email support",
+    ],
+    cta: "Choose Scale",
+    ctaHref: SIGNUP_URL,
   },
 ];
 
 /** One-line progression shown under the cards. See docs/PRICING.md § narrative. */
 export const PROGRESSION = [
-  { plan: "Beginner", line: "Build and experiment." },
+  { plan: "Free", line: "Build and experiment." },
   { plan: "Starter", line: "Start small, grow built-in." },
-  { plan: "Pro", line: "Ship and grow." },
+  { plan: "Growth", line: "Ship and grow." },
+  { plan: "Scale", line: "Send at volume." },
 ] as const;
 
 export interface ComparisonRow {
   label: string;
-  /** One value per plan, in PLANS order: Beginner, Starter, Pro. */
-  values: [string, string, string];
+  /** One value per plan, in PLANS order: Free, Starter, Growth, Scale. */
+  values: [string, string, string, string];
   status?: Status;
   note?: string;
 }
@@ -212,9 +246,9 @@ export interface ComparisonGroup {
 const YES = "✓";
 const SOON = "Coming soon";
 
-/** Comparison columns follow PLANS order: Beginner, Starter, Pro. */
-function rowOf(pick: (id: PlanId) => string): [string, string, string] {
-  return [pick("beginner"), pick("starter"), pick("pro")];
+/** Comparison columns follow PLANS order: Free, Starter, Growth, Scale. */
+function rowOf(pick: (id: PlanId) => string): [string, string, string, string] {
+  return [pick("free"), pick("starter"), pick("growth"), pick("scale")];
 }
 
 const projectsRow = () => rowOf((id) => count(catalogue(id).projects));
@@ -229,27 +263,28 @@ export const COMPARISON: ComparisonGroup[] = [
       {
         label: "Emails per month",
         values: [
-          count(catalogue("beginner").emailsPerMonth),
+          count(catalogue("free").emailsPerMonth),
           count(catalogue("starter").emailsPerMonth),
-          count(catalogue("pro").emailsPerMonth),
+          count(catalogue("growth").emailsPerMonth),
+          count(catalogue("scale").emailsPerMonth),
         ],
       },
       {
         label: "Transactional email",
-        values: [YES, YES, YES],
+        values: [YES, YES, YES, YES],
         note: "OTPs, password resets, receipts, invoices, security alerts, order updates.",
       },
       {
         label: "Marketing email",
-        values: [SOON, SOON, SOON],
+        values: [SOON, SOON, SOON, SOON],
         status: "soon",
         note: "Broadcasts, audiences and campaigns exist in the codebase but are not part of this release. The API is disabled and the dashboard shows Coming Soon.",
       },
       { label: "Projects", values: projectsRow() },
       { label: "Sending domains", values: domainsRow() },
       { label: "Sender identities", values: sendersRow() },
-      { label: "Batch sending (100 per call)", values: [YES, YES, YES] },
-      { label: "Scheduled sending", values: [YES, YES, YES] },
+      { label: "Batch sending (100 per call)", values: [YES, YES, YES, YES] },
+      { label: "Scheduled sending", values: [YES, YES, YES, YES] },
     ],
   },
   {
@@ -257,74 +292,74 @@ export const COMPARISON: ComparisonGroup[] = [
     rows: [
       {
         label: "REST API, versioned",
-        values: [YES, YES, YES],
+        values: [YES, YES, YES, YES],
         note: "/v1, with a live OpenAPI document at api.calder.click/v1/openapi.json.",
       },
       {
         label: "Test and live API keys",
-        values: [YES, YES, YES],
+        values: [YES, YES, YES, YES],
         note: "Available on every plan. A test key simulates delivery and is never metered.",
       },
       {
         label: "Scoped API keys",
-        values: [YES, YES, YES],
+        values: [YES, YES, YES, YES],
         note: "full / manage / send / read, on every plan. Not tier-restricted.",
       },
-      { label: "Idempotency keys", values: [YES, YES, YES] },
-      { label: "Signed webhooks with retries", values: [YES, YES, YES] },
+      { label: "Idempotency keys", values: [YES, YES, YES, YES] },
+      { label: "Signed webhooks with retries", values: [YES, YES, YES, YES] },
       {
         label: "Webhook replay and delivery history",
-        values: [YES, YES, YES],
+        values: [YES, YES, YES, YES],
         note: "Available on every plan today; not a paid differentiator.",
       },
       {
         label: "SDKs",
-        values: ["Node, Python", "Node, Python", "Node, Python"],
+        values: ["Node, Python", "Node, Python", "Node, Python", "Node, Python"],
         note: "Source and tests only; packages are not published yet. Ruby/PHP are unverified.",
       },
-      { label: "Support", values: ["Community", "Email", "Email"] },
+      { label: "Support", values: ["Community", "Email", "Email", "Priority"] },
     ],
   },
   {
     group: "Reliability and platform",
     rows: [
-      { label: "Automatic retries with backoff", values: [YES, YES, YES] },
-      { label: "Suppression and bounce handling", values: [YES, YES, YES] },
-      { label: "Delivery, bounce and failure status", values: [YES, YES, YES] },
-      { label: "Basic analytics", values: [YES, YES, YES] },
+      { label: "Automatic retries with backoff", values: [YES, YES, YES, YES] },
+      { label: "Suppression and bounce handling", values: [YES, YES, YES, YES] },
+      { label: "Delivery, bounce and failure status", values: [YES, YES, YES, YES] },
+      { label: "Basic analytics", values: [YES, YES, YES, YES] },
       {
         label: "Team members",
         values: seatsRow(),
       },
       {
         label: "Roles and permissions",
-        values: [YES, YES, YES],
+        values: [YES, YES, YES, YES],
         note: "Owner / admin / member, on every plan.",
       },
       {
         label: "Audit logs and security events",
-        values: [YES, YES, YES],
+        values: [YES, YES, YES, YES],
         note: "Available on every plan today; not a paid differentiator.",
       },
-      { label: "Queue visibility", values: [SOON, SOON, SOON], status: "soon" },
-      { label: "Rate-limit controls", values: [SOON, SOON, SOON], status: "soon" },
-      { label: "Custom throughput", values: [SOON, SOON, SOON], status: "soon" },
-      { label: "Provider routing and fallback", values: [SOON, SOON, SOON], status: "soon" },
-      { label: "Dedicated IPs and warmup", values: [SOON, SOON, SOON], status: "soon" },
-      { label: "SLA", values: [SOON, SOON, SOON], status: "soon" },
+      { label: "Queue visibility", values: [SOON, SOON, SOON, SOON], status: "soon" },
+      { label: "Rate-limit controls", values: [SOON, SOON, SOON, SOON], status: "soon" },
+      { label: "Custom throughput", values: [SOON, SOON, SOON, SOON], status: "soon" },
+      { label: "Provider routing and fallback", values: [SOON, SOON, SOON, SOON], status: "soon" },
+      { label: "Dedicated IPs and warmup", values: [SOON, SOON, SOON, SOON], status: "soon" },
+      { label: "SLA", values: [SOON, SOON, SOON, SOON], status: "soon" },
       {
         label: "Advanced analytics: trends, failure analysis",
-        values: [SOON, SOON, SOON],
+        values: [SOON, SOON, SOON, SOON],
         status: "soon",
       },
       {
         label: "Deliverability monitoring, domain reputation",
-        values: [SOON, SOON, SOON],
+        values: [SOON, SOON, SOON, SOON],
         status: "soon",
       },
-      { label: "Custom dashboards and alerts", values: [SOON, SOON, SOON], status: "soon" },
-      { label: "IP allowlisting", values: [SOON, SOON, SOON], status: "soon" },
-      { label: "SSO / SAML", values: [SOON, SOON, SOON], status: "soon" },
+      { label: "Custom dashboards and alerts", values: [SOON, SOON, SOON, SOON], status: "soon" },
+      { label: "IP allowlisting", values: [SOON, SOON, SOON, SOON], status: "soon" },
+      { label: "SSO / SAML", values: [SOON, SOON, SOON, SOON], status: "soon" },
     ],
   },
 ];
@@ -352,12 +387,12 @@ export const MARKETING_ALLOWANCES: ComparisonRow[] = [
     ] as const
   ).map((label) => ({
     label,
-    values: [SOON, SOON, SOON] as [string, string, string],
+    values: [SOON, SOON, SOON, SOON] as [string, string, string, string],
     status: "soon" as const,
   })),
   {
     label: "Transactional suppression and unsubscribe",
-    values: [YES, YES, YES],
+    values: [YES, YES, YES, YES],
     note: "Part of the email MVP and live today. Distinct from campaign unsubscribe management.",
   },
 ];
@@ -395,7 +430,10 @@ export const PRICING_FAQS: Array<{ q: string; a: string }> = [
   },
   {
     q: "What currency am I charged in?",
-    a: "US dollars. Prices are fixed USD amounts, not currency conversions. If USD payments are not enabled on our Paystack merchant account, checkout refuses rather than charging you in another currency.",
+    a: `Naira if you bill in Nigeria, US dollars everywhere else. The two price lists are separate regional prices, not conversions: Starter is ${planPrice(
+      "starter",
+      "NGN"
+    )} and ${planPrice("starter", "USD")} for the same 10,000 emails. Your billing country is fixed when you subscribe.`,
   },
   {
     q: "What are monthly credits?",
@@ -406,12 +444,12 @@ export const PRICING_FAQS: Array<{ q: string; a: string }> = [
     a: `A ${BURST_OFFER.price} one-time purchase that adds ${BURST_OFFER.capacity} submissions for the rest of the current UTC day. It expires at 23:59:59 UTC, does not roll over, does not add monthly credits, and is capped at ${BURST_OFFER.maxPerDay} per account per UTC day.`,
   },
   {
-    q: "What happened to Premium and Scale?",
-    a: "They are retired from the commercial catalogue. Existing subscriptions on those plans keep their current limits and are not downgraded; they simply cannot be newly purchased or assigned. Beginner, Starter and Pro are the plans on offer.",
+    q: "What is Premium now?",
+    a: "Premium is retired and cannot be newly purchased or assigned. Existing Premium subscriptions keep their current limits and are never downgraded. Free, Starter, Growth and Scale are the plans on offer.",
   },
   {
     q: "Can I change plans?",
-    a: "Yes. Starter and Pro are monthly subscriptions billed in USD through Paystack. Cancelling stops the next renewal; your data is never deleted and your account moves to the Beginner limits when the paid period ends.",
+    a: "Yes. Starter, Growth and Scale are monthly subscriptions through Paystack, charged in naira or dollars depending on your billing country. Cancelling stops the next renewal; your data is never deleted and your account moves to the Free limits when the paid period ends.",
   },
   {
     q: "Do I need a domain to start?",

@@ -12,9 +12,10 @@ export default function UsageBilling() {
     <>
       <h1>Usage &amp; Billing Status</h1>
       <p className="docs-lede">
-        Calder prices in US dollars and enforces hard monthly and daily limits. There are no
-        automatic overage charges. When a limit is reached, sending pauses and the API returns a
-        stable error that names the limit, your usage and the reset time.
+        Calder prices in naira for Nigerian billing addresses and in US dollars everywhere else,
+        and enforces hard monthly and daily limits. There are no automatic overage charges. When a
+        limit is reached, sending pauses and the API returns a stable error that names the limit,
+        your usage and the reset time.
       </p>
       <h2>What the counters mean</h2>
       <ul>
@@ -33,9 +34,10 @@ export default function UsageBilling() {
       <p>Usage counters are not an invoice, and a 202 response is not confirmation of delivery.</p>
       <h2>Plans</h2>
       <p>
-        Beginner is free with 5,000 emails a month and 500 submissions a day. Starter is $5 for
-        10,000 and 2,000 a day; Pro is $18 for 50,000 and 5,000 a day. Monthly subscriptions bill in
-        USD through Paystack until cancelled.
+        Free is 3,000 emails a month and 100 submissions a day. Starter is $7 (₦9,500) for 10,000
+        and 1,000 a day; Growth is $19 (₦25,900) for 50,000 and 5,000 a day; Scale is $69 (₦94,900)
+        for 200,000 and 20,000 a day. Monthly subscriptions bill through Paystack until cancelled, in
+        naira for Nigerian billing addresses and in dollars everywhere else.
       </p>
       <h2>Monthly credits</h2>
       <p>

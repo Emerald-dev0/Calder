@@ -45,7 +45,7 @@ export function FinalCta() {
               Your application has <em>enough to worry about.</em>
             </h2>
             <p>
-              Let Calder handle the communication infrastructure. Start with 5,000 emails free,
+              Let Calder handle the communication infrastructure. Start with 3,000 emails free,
               connect your application in minutes, and know what happens after you hit
               <strong> Send</strong>.
             </p>

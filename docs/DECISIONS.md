@@ -1355,3 +1355,99 @@ unsubscribe, a durable queue).
   bugs.
 - Honest cost: this is the largest feature since sending itself, it is not in
   the current MVP, and it does not get to delay anything already promised.
+
+## ADR-062 — The published price book: four plans, naira and dollars (2026-11-08)
+
+**Context.** ADR-057 retired Premium and Scale and left three plans; ADR-058 then
+made the commercial surface USD-only. Both were decisions about a launch that
+had no customers. The owner has now published the price book Calder is actually
+selling: four plans, a naira list for Nigeria and a dollar list for everyone
+else, AI metered separately, and overage sold as top-ups rather than as a
+prepaid credit pack. The price book is the decision; this ADR records it and the
+code changes that implement it.
+
+**Decision.**
+
+1. **Four plans are sold.** Free, Starter, Growth, Scale. Premium is retired and
+   is the only retired tier.
+2. **Two regional price lists.** Naira for Nigerian billing addresses, US dollars
+   internationally. Neither is computed from the other. This supersedes ADR-058
+   on currency; ADR-058's prepaid-credit and burst-pass machinery is left in
+   place but is now contested (see 8).
+3. **Tier ids do not change.** The enum keeps `free`, `starter`, `pro`,
+   `premium`, `scale`. `pro` is *sold as* **Growth**; `scale` is un-retired and
+   sold as **Scale**; `free` is *sold as* **Free** (it was "Beginner"). Renaming
+   an enum value would be a migration against subscription rows for no
+   customer-visible benefit, so only display names moved.
+
+| Plan    | NGN/mo    | USD/mo | Emails/mo | Daily | Projects | Domains | Senders | Seats | History | Inbound/mo |
+| ------- | --------: | -----: | --------: | ----: | -------: | ------: | ------: | ----: | ------: | ---------: |
+| Free    |        ₦0 |     $0 |     3,000 |   100 |        1 |       1 |       5 |     1 |  7 days |        500 |
+| Starter |    ₦9,500 |     $7 |    10,000 | 1,000 |        3 |       2 |      10 |     3 | 30 days |      2,000 |
+| Growth  |   ₦25,900 |    $19 |    50,000 | 5,000 |       10 |       5 |      25 |     5 | 90 days |     10,000 |
+| Scale   |   ₦94,900 |    $69 |   200,000 |20,000 |       25 |      15 |      60 |    10 |180 days |     50,000 |
+
+4. **AI is metered separately** from email, with a monthly *upstream cost*
+   allowance per plan ($0.05 / $0.25 / $1.00 / $3.00) and no unlimited plan. One
+   AI credit is $0.001 of upstream cost, sold at 1,000 for $2. The control plane
+   holds a hard spending cap per organization. **None of this is built**: no
+   `ai_usage` table, no credit ledger, no allowance column, no metering path.
+5. **Overage is a top-up, not a subscription.** $0.45 / 1,000, $4.50 / 10,000,
+   $22.50 / 50,000 — ₦650 / ₦6,500 / ₦32,500.
+6. **Billing rail and cadence.** Paystack, 1.5% + ₦100 on local payments.
+   Monthly by default; a 10% annual discount starts *after* launch. Quota
+   warnings at 80% and hard stop at 100%. Naira prices are reviewed quarterly
+   against a ₦1,357.50/USD planning rate.
+7. **Margins assume SES Essentials at $0.16 / 1,000 for every tier**, which is
+   an *assumption, not an invoice*. At full quota: Starter $7.00 − $1.60 − $0.18
+   − $0.25 = **$4.97 (71.0%)**; Growth $19 − $8.00 − $0.36 − $1.00 = **$9.72
+   (50.9%)**; Scale $69 − $32.00 − $1.12 − $3.00 = **$33.79 (48.3%)**. If
+   Calder is on the $0.10 à la carte rate instead, the same three tiers contribute
+   $5.57 / $12.72 / $45.79. One unread AWS invoice moves contribution by 47–100%
+   on the top tiers, so **0 of 8 verification items in the price book are closed**.
+
+**What changed in code.**
+
+- `packages/config/src/plan-limits.ts`: four-tier `COMMERCIAL_PLAN_ORDER`
+  (free, starter, pro, scale), `RETIRED_TIERS = ["premium"]`, new prices in
+  cents/kobo, new volumes and resource caps, Free's daily cap 500 → 100.
+- `apps/web/lib/{plans.ts,seo.ts}` and the pricing components: four cards, plan
+  ids `free/starter/growth/scale`, four comparison columns, both currencies
+  printed, FAQs rewritten for regional pricing.
+- `packages/db/src/seed.ts`: `plans.name` is now upserted alongside
+  `plan_prices`, so a renamed tier does not keep its old label in the database.
+- Dashboard control plane: tier pickers and labels say Free / Growth / Scale;
+  Scale is assignable again.
+
+**What did not change, deliberately.**
+
+- No enum migration. `growth` is not a database value; `pro` is.
+- No re-pricing of existing subscriptions. Pro subscribers stay at $18 until the
+  owner decides whether they move to $19, and that decision needs a Paystack plan
+  change, not a deploy.
+- No AI metering, no overage top-ups, no annual discount: all three need schema
+  that does not exist yet.
+- **API-key allowances** in the price book (1 / 5 / 15 / 30) are not in the
+  catalogue: there is no per-plan API-key limit in the schema, so there is
+  nothing to enforce or print.
+- **Free keeps 500 inbound emails** although the price book grants inbound only
+  from Starter. Calder's own internal tenant runs on the free tier; setting the
+  allowance to zero would take the product's own mailbox down. Owner decision
+  pending.
+- **Paid-tier daily caps (1,000 / 5,000 / 20,000)** are a proposal, not a number
+  from the price book. They are ten days of full-blast use at each monthly volume.
+
+**Consequences.**
+
+- Two $2 products now exist: `CREDIT_PACKS` Small (1,000 sends) and 1,000 AI
+  credits. They must not ship unlabelled; the overage table and the prepaid
+  packs also overlap. Resolving that is a prerequisite for billing.
+- The upgrade path is monotonic again: Free → Starter → Growth → Scale, with
+  Scale capped like every other plan. `upgradeTierFor` therefore returns a
+  pointer at every tier except the top one.
+- `PRD.md` §11 is updated in this revision. Still quoting the old three-plan
+  catalogue and need the same pass: `docs/API-LIMITS.md`, `docs/BILLING.md`,
+  `docs/LAUNCH-STATUS.md`, `docs/MVP-FEATURE-MATRIX.md`, `docs/ROADMAP.md`,
+  `docs/ROUND-4-HANDOFF.md`, `docs/INBOUND.md`. They are internal documents, not
+  customer surfaces, but a reader who trusts them will be wrong about what a
+  plan costs.

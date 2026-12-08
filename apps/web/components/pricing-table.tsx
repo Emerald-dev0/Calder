@@ -54,9 +54,10 @@ function PlanHead() {
           <th scope="col" key={p.id}>
             <span className="cmp-plan">{p.name}</span>
             <span className="cmp-price mono">
-              {p.price}
+              {p.price.USD}
               {p.volumeRaw !== null ? " / mo" : ""}
             </span>
+            <span className="cmp-price mono">{p.price.NGN} in Nigeria</span>
           </th>
         ))}
       </tr>

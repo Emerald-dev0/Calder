@@ -66,7 +66,10 @@ export async function seedPlans(): Promise<void> {
     await db
       .insert(plans)
       .values({ id: planId, tier: plan.tier, name: plan.name })
-      .onConflictDoNothing();
+      // The display name is configuration too. `Pro` became `Growth` and
+      // `Beginner` became `Free` (ADR-062); a do-nothing insert would leave the
+      // old name in every existing row while the site printed the new one.
+      .onConflictDoUpdate({ target: plans.tier, set: { name: plan.name } });
     /**
      * `tier` is the unique key, not `id`. A row for this tier may already
      * exist under a different id (an early test or a hand seed created one),

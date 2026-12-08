@@ -11,61 +11,66 @@ import { pricingJsonLd } from "./seo";
  * purchasable plan.
  */
 describe("marketing plans match the commercial catalogue", () => {
-  const TIER_OF = { beginner: "free", starter: "starter", pro: "pro" } as const;
+  const TIER_OF = { free: "free", starter: "starter", growth: "pro", scale: "scale" } as const;
 
-  it("renders exactly the three commercial plans", () => {
-    expect(PLANS.map((p) => p.id)).toEqual(["beginner", "starter", "pro"]);
-    expect(PLANS.map((p) => p.name)).toEqual(["Beginner", "Starter", "Pro"]);
-    expect(PLAN_ORDER).toEqual(["free", "starter", "pro"]);
+  it("renders exactly the four commercial plans", () => {
+    expect(PLANS.map((p) => p.id)).toEqual(["free", "starter", "growth", "scale"]);
+    expect(PLANS.map((p) => p.name)).toEqual(["Free", "Starter", "Growth", "Scale"]);
+    expect(PLAN_ORDER).toEqual(["free", "starter", "pro", "scale"]);
   });
 
-  it("never renders Premium or Scale anywhere in the marketing catalogue", () => {
+  it("never renders the retired Premium tier anywhere in the marketing catalogue", () => {
     const serialized = JSON.stringify({ PLANS, COMPARISON, MARKETING_ALLOWANCES });
     expect(serialized).not.toMatch(/Premium/);
-    expect(serialized).not.toMatch(/\bScale\b/);
     expect(PLANS.map((p) => p.name)).not.toContain("Premium");
-    expect(PLANS.map((p) => p.name)).not.toContain("Scale");
   });
 
   it("keeps the retired tiers resolvable and their historical limits intact", () => {
     expect(PLAN_LIMITS.premium.retired).toBe(true);
-    expect(PLAN_LIMITS.scale.retired).toBe(true);
     expect(PLAN_LIMITS.premium.emailsPerMonth).toBe(250_000);
     expect(PLAN_LIMITS.premium.projects).toBe(50);
-    expect(PLAN_LIMITS.scale.emailsPerMonth).toBeNull();
-    // They are not part of the commercial order the page iterates.
+    // Premium is the only tier kept for history; Scale is on sale again.
     expect(PLAN_ORDER).not.toContain("premium");
-    expect(PLAN_ORDER).not.toContain("scale");
+    expect(PLAN_ORDER).toContain("scale");
   });
 
   it("prices every plan from the catalogue", () => {
     for (const plan of PLANS) {
       const tier = TIER_OF[plan.id];
-      expect(plan.price, `${plan.id}`).toBe(formatPlanPrice(tier, "USD"));
+      expect(plan.price.NGN, `${plan.id} NGN`).toBe(formatPlanPrice(tier, "NGN"));
+      expect(plan.price.USD, `${plan.id} USD`).toBe(formatPlanPrice(tier, "USD"));
     }
-    expect(planPrice("starter")).toBe("$5");
-    expect(planPrice("pro")).toBe("$18");
-    expect(planPrice("beginner")).toBe("$0");
+    expect(planPrice("starter", "NGN")).toBe("₦9,500");
+    expect(planPrice("starter", "USD")).toBe("$7");
+    expect(planPrice("scale", "NGN")).toBe("₦94,900");
+    expect(planPrice("scale", "USD")).toBe("$69");
+    expect(planPrice("growth", "NGN")).toBe("₦25,900");
+    expect(planPrice("growth", "USD")).toBe("$19");
   });
 
   it("prints the catalogue's volumes and resource counts", () => {
-    const beginner = PLANS.find((p) => p.id === "beginner")!;
-    expect(beginner.volume).toContain("5,000");
-    expect(beginner.domains).toBe("2");
-    expect(beginner.team).toBe("1");
+    const free = PLANS.find((p) => p.id === "free")!;
+    expect(free.volume).toContain("3,000");
+    expect(free.domains).toBe("1");
+    expect(free.team).toBe("1");
 
     const starter = PLANS.find((p) => p.id === "starter")!;
     expect(starter.volume).toContain("10,000");
     expect(starter.projects).toBe("3");
 
-    const pro = PLANS.find((p) => p.id === "pro")!;
-    expect(pro.volume).toContain("50,000");
-    expect(pro.projects).toBe("10");
-    expect(pro.team).toBe("5");
+    const growth = PLANS.find((p) => p.id === "growth")!;
+    expect(growth.volume).toContain("50,000");
+    expect(growth.projects).toBe("10");
+    expect(growth.team).toBe("5");
+
+    const scale = PLANS.find((p) => p.id === "scale")!;
+    expect(scale.volume).toContain("200,000");
+    expect(scale.projects).toBe("25");
+    expect(scale.team).toBe("10");
   });
 
-  it("summarises Beginner exactly as the docs quote it", () => {
-    expect(planSummary("beginner")).toBe("5,000 emails, 3 projects, 2 domains");
+  it("summarises Free exactly as the docs quote it", () => {
+    expect(planSummary("free")).toBe("3,000 emails, 1 projects, 1 domains");
   });
 
   it("shows one value per plan in every comparison row", () => {
@@ -110,9 +115,9 @@ describe("marketing plans match the commercial catalogue", () => {
     expect(data.offers.length).toBeGreaterThan(0);
     for (const offer of data.offers) {
       expect(offer.price, offer.name).toMatch(/^\d+(\.\d+)?$/);
-      expect(offer.priceCurrency, offer.name).toBe("USD");
+      expect(offer.priceCurrency, offer.name).toMatch(/^(NGN|USD)$/);
     }
     // Paid checkout is unavailable, so only the free plan is a live offer.
-    expect(data.offers.every((o) => o.name.startsWith("Beginner"))).toBe(true);
+    expect(data.offers.every((o) => o.name.startsWith("Free"))).toBe(true);
   });
 });

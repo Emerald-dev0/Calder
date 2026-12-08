@@ -119,12 +119,11 @@ export function articleJsonLd(input: {
 export function pricingJsonLd(plans: Plan[]): Record<string, unknown> {
   // Paid catalogue prices are not purchasable yet; do not publish them as live offers.
   const offers = plans
-    .filter((plan) => plan.id === "beginner")
+    .filter((plan) => plan.id === "free")
     .flatMap((plan) => {
-      // USD only: a naira offer is not something we sell (ADR-058), and
-      // structured data that lists it invites a comparison we do not honour.
       const entries: { currency: string; price: string }[] = [
-        { currency: "USD", price: plan.price },
+        { currency: "USD", price: plan.price.USD },
+        { currency: "NGN", price: plan.price.NGN },
       ];
       const priced = entries
         .map((entry) => ({ ...entry, price: entry.price.replace(/[^0-9.]/g, "") }))

@@ -27,16 +27,17 @@ export function Pricing() {
             Email infrastructure that <em>grows with your application.</em>
           </h2>
           <p className="lede" style={{ marginTop: "1.2rem" }}>
-            Start with 5,000 emails a month on Beginner. Move to Starter or Pro when your volume
-            grows. No surprise overage charges, ever: when you reach a limit, sending pauses and
-            tells you exactly why, when it resets, and what to do next.
+            Start with 3,000 emails a month on Free. Move to Starter, Growth or Scale when your
+            volume grows. No surprise overage charges, ever: when you reach a limit, sending pauses
+            and tells you exactly why, when it resets, and what to do next.
           </p>
         </Reveal>
 
         <Reveal delay={70}>
           <p className="caption" style={{ marginTop: "1rem" }}>
-            All prices in US dollars. Monthly plans bill until you cancel; prepaid credits and Daily
-            Burst Passes are one-time purchases.
+            Two regional price lists: naira in Nigeria, US dollars internationally. They are set
+            separately, not converted. Monthly plans bill until you cancel; prepaid credits and
+            Daily Burst Passes are one-time purchases.
           </p>
         </Reveal>
 
@@ -56,9 +57,14 @@ export function Pricing() {
                 {plan.popular && <span className="price-flag">Most popular</span>}
               </div>
               <div className="price-amount">
-                {plan.price}
+                {plan.price.USD}
                 {plan.volumeRaw !== null && <small>/ month</small>}
               </div>
+              {/* Regional pricing (ADR-062): naira is a separate price, not a
+                  conversion, so both are printed rather than one computed. */}
+              <p className="caption" style={{ marginTop: "-0.6rem" }}>
+                {plan.price.NGN} in Nigeria
+              </p>
               <p className="price-promise">{plan.promise}</p>
               <p className="price-quota">{plan.volume}</p>
               <p className="price-quota">Daily submission limit: {plan.daily}</p>

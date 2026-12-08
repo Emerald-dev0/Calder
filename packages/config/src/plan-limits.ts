@@ -92,8 +92,16 @@ export interface PlanLimit {
   contacts: { limit: number | null; approved: false };
 }
 
-/** The three plans Calder sells. Smallest first; the only assignable tiers. */
-export const COMMERCIAL_PLAN_ORDER = ["free", "starter", "pro"] as const;
+/**
+ * The four plans Calder sells (ADR-062). Smallest first; the only assignable
+ * tiers.
+ *
+ * The tier *ids* are older than the names customers read: `pro` is sold as
+ * **Growth** and `scale` — previously retired — is sold as **Scale** again.
+ * The ids stay because a database enum value is a migration, while a display
+ * name is a string, and renaming a tier should not rewrite subscriptions.
+ */
+export const COMMERCIAL_PLAN_ORDER = ["free", "starter", "pro", "scale"] as const;
 export type CommercialPlanTier = (typeof COMMERCIAL_PLAN_ORDER)[number];
 
 /**
@@ -103,7 +111,7 @@ export type CommercialPlanTier = (typeof COMMERCIAL_PLAN_ORDER)[number];
 export const KNOWN_TIERS = ["free", "starter", "pro", "premium", "scale"] as const;
 
 /** Tiers kept for historical subscriptions but no longer sold. */
-export const RETIRED_TIERS = ["premium", "scale"] as const;
+export const RETIRED_TIERS = ["premium"] as const;
 
 /**
  * Commercial order, kept under the old name for upgrade pointers and callers
@@ -114,54 +122,62 @@ export const PLAN_ORDER: readonly PlanTier[] = COMMERCIAL_PLAN_ORDER;
 export const PLAN_LIMITS: Record<PlanTier, PlanLimit> = {
   free: {
     tier: "free",
-    displayName: "Beginner",
+    displayName: "Free",
     retired: false,
     price: { NGN: 0, USD: 0 },
-    emailsPerMonth: 5_000,
-    projects: 3,
-    domains: 2,
+    emailsPerMonth: 3_000,
+    projects: 1,
+    domains: 1,
     senders: 5,
     seats: 1,
     retentionDays: 7,
     gmailSenders: 2,
+    // ADR-062's price book puts inbound email on Starter and above. It is left
+    // here because Calder's own internal tenant runs on the free tier, so
+    // setting this to zero would take the product's own mailbox down. Owner
+    // decision pending; the entitlement is real either way.
     inboundEmailsPerMonth: 500,
-    receivingDomains: 2,
+    receivingDomains: 1,
     inboundStorageMb: 100,
-    dailySendCap: 500,
+    dailySendCap: 100,
     contacts: { limit: 1_000, approved: false },
   },
   starter: {
     tier: "starter",
     displayName: "Starter",
     retired: false,
-    price: { NGN: 500_000, USD: 500 },
+    // ₦9,500 / $7 — a regional price, not a conversion (ADR-062).
+    price: { NGN: 950_000, USD: 700 },
     emailsPerMonth: 10_000,
     projects: 3,
-    domains: 3,
+    domains: 2,
     senders: 10,
-    seats: 2,
-    retentionDays: 14,
+    seats: 3,
+    retentionDays: 30,
     gmailSenders: 2,
     inboundEmailsPerMonth: 2_000,
-    receivingDomains: 3,
+    receivingDomains: 2,
     inboundStorageMb: 500,
-    dailySendCap: 2_000,
+    dailySendCap: 1_000,
     contacts: { limit: 10_000, approved: false },
   },
   pro: {
     tier: "pro",
-    displayName: "Pro",
+    // Sold as Growth. The id stays `pro`: renaming an enum value is a
+    // migration, renaming a product is a string.
+    displayName: "Growth",
     retired: false,
-    price: { NGN: 2_000_000, USD: 1_800 },
+    // ₦25,900 / $19
+    price: { NGN: 2_590_000, USD: 1_900 },
     emailsPerMonth: 50_000,
     projects: 10,
-    domains: 10,
+    domains: 5,
     senders: 25,
     seats: 5,
-    retentionDays: 30,
+    retentionDays: 90,
     gmailSenders: 2,
     inboundEmailsPerMonth: 10_000,
-    receivingDomains: 10,
+    receivingDomains: 5,
     inboundStorageMb: 2_048,
     dailySendCap: 5_000,
     contacts: { limit: 50_000, approved: false },
@@ -187,20 +203,23 @@ export const PLAN_LIMITS: Record<PlanTier, PlanLimit> = {
   scale: {
     tier: "scale",
     displayName: "Scale",
-    retired: true,
-    price: { NGN: null, USD: null },
-    emailsPerMonth: null,
-    projects: null,
-    domains: null,
-    senders: null,
-    seats: null,
-    retentionDays: null,
-    gmailSenders: null,
-    inboundEmailsPerMonth: null,
-    receivingDomains: null,
-    inboundStorageMb: null,
-    dailySendCap: null,
-    contacts: { limit: null, approved: false },
+    // Un-retired by ADR-062: it is the top of the published price book again,
+    // with real numbers instead of "contact us".
+    retired: false,
+    // ₦94,900 / $69
+    price: { NGN: 9_490_000, USD: 6_900 },
+    emailsPerMonth: 200_000,
+    projects: 25,
+    domains: 15,
+    senders: 60,
+    seats: 10,
+    retentionDays: 180,
+    gmailSenders: 2,
+    inboundEmailsPerMonth: 50_000,
+    receivingDomains: 15,
+    inboundStorageMb: 10_240,
+    dailySendCap: 20_000,
+    contacts: { limit: 50_000, approved: false },
   },
 };
 
@@ -251,8 +270,8 @@ export class UnassignablePlanTierError extends Error {
     const retired = Boolean(tier) && isRetiredTier(tier);
     super(
       retired
-        ? `${planFor(tier).displayName} is retired and cannot be assigned. Choose Beginner, Starter or Pro.`
-        : "Unknown plan tier. Choose Beginner, Starter or Pro."
+        ? `${planFor(tier).displayName} is retired and cannot be assigned. Choose Free, Starter, Growth or Scale.`
+        : "Unknown plan tier. Choose Free, Starter, Growth or Scale."
     );
     this.name = "UnassignablePlanTierError";
     this.tier = tier;

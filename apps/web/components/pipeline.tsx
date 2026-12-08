@@ -93,7 +93,7 @@ const STACK = [
   ["Store", "PostgreSQL · source of truth"],
   ["Delivery", "AWS SES · provider abstraction"],
   ["Events", "Full lifecycle · signed webhooks"],
-  ["Billing", "USD pricing · metered from the same records as your logs"],
+  ["Billing", "₦ and $ · metered from the same records as your logs"],
 ] as const;
 
 export function StackStrip() {

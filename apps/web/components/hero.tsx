@@ -113,7 +113,7 @@ export function Hero() {
                 fontWeight: 600,
               }}
             >
-              5,000 emails free every month. No card required.
+              3,000 emails free every month. No card required.
             </p>
             <div className="hero-ctas">
               <a className="btn btn-primary" href="https://app.calder.click">

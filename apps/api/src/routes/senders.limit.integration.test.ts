@@ -103,7 +103,7 @@ gate("POST /v1/senders enforces the plan ceiling (live Postgres)", async () => {
       planId = existingPlan.id;
     } else {
       planId = `plan_sl_${suffix}`;
-      await db.insert(plans).values({ id: planId, tier: "free", name: "Beginner" });
+      await db.insert(plans).values({ id: planId, tier: "free", name: "Free" });
     }
     await db.insert(subscriptions).values({
       id: `sub_sl_${suffix}`,
@@ -152,7 +152,7 @@ gate("POST /v1/senders enforces the plan ceiling (live Postgres)", async () => {
     };
     expect(body.error.code).toBe("plan_limit_reached");
     expect(body.error.message).toMatch(/sender/i);
-    expect(body.error.message).toMatch(/Beginner/i);
+    expect(body.error.message).toMatch(/Free/i);
     expect(body.error.details).toMatchObject({
       resource: "senders",
       tier: "free",

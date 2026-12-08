@@ -66,11 +66,11 @@ export default async function OrganizationsPage({
             aria-label="Plan"
           >
             <option value="">All plans</option>
-            <option value="free">Beginner</option>
+            <option value="free">Free</option>
             <option value="starter">Starter</option>
-            <option value="pro">Pro</option>
+            <option value="pro">Growth</option>
+            <option value="scale">Scale</option>
             <option value="premium">Premium (retired)</option>
-            <option value="scale">Scale (retired)</option>
           </select>
           <button className="cp-btn primary" type="submit">
             Apply
