@@ -5,10 +5,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
  * Retention, against a real Postgres.
  *
  * `retentionDays` was catalogue data that nothing enforced: every plan page
- * promised 7/14/30/90 days, and Beginner workspaces held bodies forever. This
- * suite pins the three rules that make the sweep safe to run unattended —
- * only finished messages, only past the window, and never on a contract plan
- * with no number.
+ * promised a window and free workspaces held bodies forever. This suite pins
+ * the rules that make the sweep safe to run unattended — only finished
+ * messages, only past the window, and each plan at its own window
+ * (7 / 30 / 90 / 180 days since ADR-062).
  */
 process.env.RUN_INTEGRATION_TESTS ??= "";
 const ENABLED = process.env.RUN_INTEGRATION_TESTS === "1";
@@ -241,7 +241,7 @@ gate("retention sweep (live Postgres)", () => {
     expect(summary.truncated).toBe(false);
   });
 
-  it("does not touch a contract plan with no retention number", async () => {
+  it("keeps a Scale workspace inside its 180-day window", async () => {
     if (!(await reachable())) return;
     const { getDb, enforceRetention, emails, plans, subscriptions } = await import("./index.js");
     const { eq } = await import("drizzle-orm");
@@ -262,9 +262,12 @@ gate("retention sweep (live Postgres)", () => {
       });
     }
 
+    // Scale is on sale again with a published 180-day window (ADR-062), so it
+    // is enforced like any other plan. The fixture message is 30 days old and
+    // therefore inside the window: nothing is redacted, nothing is unlimited.
     const summary = await enforceRetention(db, now, { organizationIds: [orgScale] });
-    expect(summary.organizationsUnlimited).toBe(1);
-    expect(summary.organizationsEnforced).toBe(0);
+    expect(summary.organizationsUnlimited).toBe(0);
+    expect(summary.organizationsEnforced).toBe(1);
     expect(summary.redacted).toBe(0);
 
     const [row] = await db.select().from(emails).where(eq(emails.id, scaleOld)).limit(1);
@@ -305,9 +308,9 @@ gate("retention sweep (live Postgres)", () => {
     expect(free.retentionDays).toBe(7);
     expect(free.pending).toBe(0);
 
-    const contract = await organizationRetentionStatus(db, orgScale, now);
-    expect(contract.retentionDays).toBeNull();
-    expect(contract.cutoff).toBeNull();
-    expect(contract.pending).toBe(0);
+    const scale = await organizationRetentionStatus(db, orgScale, now);
+    expect(scale.retentionDays).toBe(180);
+    expect(scale.cutoff).not.toBeNull();
+    expect(scale.pending).toBe(0);
   });
 });

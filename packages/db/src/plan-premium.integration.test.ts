@@ -4,11 +4,11 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 /**
  * Retired tiers stay storable and resolvable, but are never sold or seeded.
  *
- * Premium and Scale are retired from the commercial catalogue. Historical
- * subscriptions may still reference them, so resolution must keep returning
- * their own limits — never Beginner's — and `seedPlans()` must not delete or
- * recreate them. This suite simulates a legacy plan row the way production
- * would already have one.
+ * Premium is retired from the commercial catalogue; Scale was retired and is
+ * on sale again (ADR-062). Historical subscriptions may still reference
+ * Premium, so resolution must keep returning its own limits — never Free's —
+ * and `seedPlans()` must not delete or recreate that row. This suite simulates
+ * a legacy plan row the way production would already have one.
  */
 process.env.RUN_INTEGRATION_TESTS ??= "";
 const ENABLED = process.env.RUN_INTEGRATION_TESTS === "1";
@@ -49,16 +49,19 @@ gate("plan tier catalogue (live Postgres)", () => {
     await cleanupSuiteOrg(getDb(), orgId, userId);
   });
 
-  it("seeds the three commercial plans only", async () => {
+  it("seeds the four commercial plans only", async () => {
     if (!(await reachable())) return;
     const { getDb, plans } = await import("./index.js");
     const { inArray } = await import("drizzle-orm");
     const rows = await getDb()
       .select({ tier: plans.tier, name: plans.name })
       .from(plans)
-      .where(inArray(plans.tier, ["free", "starter", "pro"]));
-    expect(rows.map((r) => r.tier).sort()).toEqual(["free", "pro", "starter"]);
-    expect(rows.find((r) => r.tier === "pro")?.name).toBe("Pro");
+      .where(inArray(plans.tier, ["free", "starter", "pro", "scale"]));
+    expect(rows.map((r) => r.tier).sort()).toEqual(["free", "pro", "scale", "starter"]);
+    // The display name is re-seeded too: `pro` is sold as Growth (ADR-062).
+    expect(rows.find((r) => r.tier === "pro")?.name).toBe("Growth");
+    expect(rows.find((r) => r.tier === "free")?.name).toBe("Free");
+    expect(rows.find((r) => r.tier === "scale")?.name).toBe("Scale");
   });
 
   it("preserves a historical Premium plan row across a re-seed", async () => {
@@ -104,9 +107,9 @@ gate("plan tier catalogue (live Postgres)", () => {
     expect(PLAN_LIMITS.premium.projects).toBe(50);
   });
 
-  it("fails closed to Beginner for an unknown tier", async () => {
+  it("fails closed to Free for an unknown tier", async () => {
     const { planFor } = await import("@calder/config");
-    expect(planFor("enterprise-unlimited").displayName).toBe("Beginner");
-    expect(planFor(undefined).emailsPerMonth).toBe(5_000);
+    expect(planFor("enterprise-unlimited").displayName).toBe("Free");
+    expect(planFor(undefined).emailsPerMonth).toBe(3_000);
   });
 });

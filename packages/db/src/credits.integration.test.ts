@@ -52,18 +52,18 @@ gate("prepaid credits and burst passes (Postgres)", () => {
       { id: project, organizationId: org, name: "P", slug: `p-${suffix}` },
       { id: projectBurst, organizationId: orgBurst, name: "B", slug: `b-${suffix}` },
     ]);
-    // Fill the free monthly allowance (5,000) without touching today's daily cap.
+    // Fill the free monthly allowance (3,000 since ADR-062) without touching today's daily cap.
     await db.execute(sql`
       INSERT INTO emails (id, project_id, "from", "to", subject, text, status, env, created_at)
       SELECT ${`seedc_${suffix}_`} || g, ${project}, 'a@example.test', 'b@example.test', 'test', 'test', 'failed', 'live',
              date_trunc('month', now()) + interval '1 hour'
-      FROM generate_series(1, 5000) g
+      FROM generate_series(1, 3000) g
     `);
-    // Fill today's free daily cap (500) for the burst-pass org.
+    // Fill today's free daily cap (100 since ADR-062) for the burst-pass org.
     await db.execute(sql`
       INSERT INTO emails (id, project_id, "from", "to", subject, text, status, env, created_at)
       SELECT ${`seedb_${suffix}_`} || g, ${projectBurst}, 'a@example.test', 'b@example.test', 'test', 'test', 'failed', 'live', now()
-      FROM generate_series(1, 500) g
+      FROM generate_series(1, 100) g
     `);
   });
 
