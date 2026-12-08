@@ -49,6 +49,11 @@ Two discrepancies worth knowing about, because dashboards and reality disagree:
 
 ## 3. The one primitive that does not exist
 
+The tables, indexes and the single transaction that makes sending safe are
+specified in [AUTOMATION-SCHEMA.md](AUTOMATION-SCHEMA.md) — including the
+collision between ADR-058's daily caps and a 2,000-contact drip, which decides
+who the flagship use case is actually for.
+
 Everything in the proposal is either an input to this, an output from it, or a
 screen drawn on top of it:
 
