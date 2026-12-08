@@ -92,6 +92,8 @@ gate("live send path against a real SES-protocol endpoint (no AWS)", async () =>
     contacts,
     broadcasts,
     cleanupSuiteOrg,
+    plans,
+    subscriptions,
   } = await import("@calder/db");
   const { eq, and, count } = await import("drizzle-orm");
   const { createApp } = await import("../app.js");
@@ -284,6 +286,24 @@ gate("live send path against a real SES-protocol endpoint (no AWS)", async () =>
       .insert(organizationMembers)
       .values({ id: `orgm_${orgId}`, organizationId: orgId, userId, role: "owner" });
     await db.insert(projects).values({ id: projId, organizationId: orgId, name: "P", slug: "p" });
+    // This suite registers more than one domain, which Free no longer allows
+    // (one domain since ADR-062). Starter gives the fixture room so a domain
+    // ceiling does not masquerade as a SES-linking failure.
+    const [starter] = await db
+      .select({ id: plans.id })
+      .from(plans)
+      .where(eq(plans.tier, "starter"));
+    if (starter) {
+      await db
+        .insert(subscriptions)
+        .values({
+          id: `sub_live_${suffix}`,
+          organizationId: orgId,
+          planId: starter.id,
+          status: "active",
+        })
+        .onConflictDoNothing();
+    }
     // Stage 3.3: live sends must resolve to a sender. This suite exercises the
     // live wire from bare `test.test` addresses, so the project opts in — the
     // ramp-up every pre-existing live integration needs.
