@@ -7,6 +7,7 @@ import {
   customerTotals,
   dbHealth,
   evaluateAlerts,
+  formatByCurrency,
   platformPulse,
   queueDerived,
   redisHealth,
@@ -334,8 +335,8 @@ export default async function CommandCenter({
       <div className="cp-stats">
         <Stat
           label="MRR"
-          value={billing ? fmtMoney(billing.mrrCents) : "—"}
-          hint="active subscriptions"
+          value={billing ? formatByCurrency(billing.mrrByCurrency) : "—"}
+          hint="active subscriptions · per price list"
         />
         <Stat
           label="Customers"

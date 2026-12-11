@@ -598,23 +598,31 @@ export const FEATURES: Readonly<Record<FeatureId, FeatureDefinition>> = {
   segments: {
     id: "segments",
     name: "Segments",
-    status: "not_supported",
+    status: "coming_soon",
     mvp: false,
-    note: "Not implemented and not in the MVP; no dashboard surface.",
+    note: "Planned with lifecycle automation: a segment is how a sequence decides who it applies to. Nothing is shown until the engine exists.",
+    blocker:
+      "No segment evaluation and no contact linkage: a stored row is not a segment. Blocked on the contact and event model first.",
   },
   marketing_automations: {
     id: "marketing_automations",
-    name: "Marketing automations",
-    status: "not_supported",
+    name: "Lifecycle automations",
+    status: "coming_soon",
     mvp: false,
-    note: "Not implemented and not in the MVP; no dashboard surface.",
+    note: "The next product area after sending: trigger, wait, send sequences built by hand or drafted by AI. Not usable yet, and the dashboard must say so.",
+    blocker:
+      "No workflow primitive exists — no triggers, no waits, no per-contact enrolment, no scheduler that survives a restart. See docs/PRODUCT-expansion-map.md.",
+    ownerAction:
+      "Product: ship the narrow waitlist drip first — fixed steps, fixed delays, no canvas, no AI — and widen only after it has delivered for one real waitlist.",
   },
   marketing_templates: {
     id: "marketing_templates",
     name: "Marketing templates",
-    status: "not_supported",
+    status: "coming_soon",
     mvp: false,
-    note: "Transactional email templates are the MVP feature. Marketing templates are not a separate product in this release.",
+    note: "A welcome email is not a receipt. Lifecycle sends need their own templates once the engine can send them.",
+    blocker:
+      "The template engine is transactional-only: one send per render, no sequence variables or per-step aliases.",
   },
   campaign_analytics: {
     id: "campaign_analytics",

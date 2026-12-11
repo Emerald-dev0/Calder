@@ -32,14 +32,14 @@ gate("daily organization send limit (Postgres)", () => {
     await db.execute(sql`
       INSERT INTO emails (id, project_id, "from", "to", subject, text, status, env, created_at)
       SELECT ${`seed_${suffix}_`} || g, ${p1}, 'a@example.test', 'b@example.test', 'test', 'test', 'failed', 'live', ${now.toISOString()}::timestamptz
-      FROM generate_series(1, 499) g
+      FROM generate_series(1, 99) g
     `);
   });
   afterAll(async () => {
     await db.delete(organizations).where(eq(organizations.id, org));
     await closeDb();
   });
-  it("serializes concurrent live admissions across projects; refuses after 500", async () => {
+  it("serializes concurrent live admissions across projects; refuses after 100", async () => {
     const attempts = await Promise.all(
       Array.from({ length: 10 }, (_, i) => {
         const projectId = i % 2 ? p1 : p2;
@@ -66,15 +66,15 @@ gate("daily organization send limit (Postgres)", () => {
     expect(attempts.filter((x) => !x.allowed)).toHaveLength(9);
     expect(attempts.find((x) => !x.allowed)?.decision.quota).toMatchObject({
       window: "daily",
-      limit: 500,
-      usage: 500,
+      limit: 100,
+      usage: 100,
     });
     expect(await orgUsageSnapshot(db, org, now)).toMatchObject({
-      dailyAcceptedLive: 500,
-      dailyLimit: 500,
+      dailyAcceptedLive: 100,
+      dailyLimit: 100,
     });
   }, 30000);
-  it("allows paid plans and internal traffic independently of the Beginner daily cap", async () => {
+  it("allows paid plans and internal traffic independently of the Free daily cap", async () => {
     const [plan] = await db
       .insert(plans)
       .values({ id: `plan_${suffix}`, tier: "starter", name: "Starter" })
@@ -96,7 +96,7 @@ gate("daily organization send limit (Postgres)", () => {
     expect((await checkOrganizationQuota(db, org, "test", 1, now)).allowed).toBe(true);
     const next = await checkOrganizationQuota(db, org, "live", 1, new Date("2026-11-06T00:00:00Z"));
     expect(next.allowed).toBe(true);
-    expect(next.usage).toBe(500);
+    expect(next.usage).toBe(100);
     expect(
       (await orgUsageSnapshot(db, org, new Date("2026-11-06T00:00:00Z"))).dailyAcceptedLive
     ).toBe(0);

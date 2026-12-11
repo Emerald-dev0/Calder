@@ -65,7 +65,7 @@ export default async function EntitlementsPage() {
           hint="active subscription only"
         />
         <Stat
-          label="On Beginner"
+          label="On Free"
           value={fmtInt(orgsByTier.get("free") ?? 0)}
           hint="the fail-closed default"
         />
@@ -141,7 +141,7 @@ export default async function EntitlementsPage() {
         </div>
         <p className="cp-panel-caption" style={{ padding: "10px 16px 12px", margin: 0 }}>
           {`${UNENFORCED_PLAN_LIMITS.length} limits are recorded for transparency but not enforced yet`}
-          . An unknown or missing tier resolves to Beginner. Retired tiers are never assigned, but
+          . An unknown or missing tier resolves to Free. Retired tiers are never assigned, but
           existing subscriptions keep exactly the limits they bought. Contact allowance is recorded
           in configuration and is deliberately not enforced or shown.
         </p>

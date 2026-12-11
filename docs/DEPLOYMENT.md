@@ -497,12 +497,12 @@ values; rotate immediately on any leak.
 
 ## Production environment inventory
 
-| App       | Required env                                                                                                                                                                           | Notes                                                        |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| dashboard | `DATABASE_URL` (Neon, pooled), `AUTH_SECRET` (32+ chars, generated), `AUTH_URL=https://app.calder.click`, `GOOGLE_*`, `GITHUB_*`, `FOUNDER_EMAILS`, `API_URL=https://api.calder.click` | `ALLOW_DEV_LOGIN` must be unset                              |
-| api       | `DATABASE_URL`, `REDIS_URL` (`rediss://` Upstash), `AUTH_SECRET`, `AWS_*` (SES), `WEBHOOK_SIGNING_SECRET`, `ADMIN_API_KEY`                                                             | Migrations run before deploy (see Migration execution below) |
-| worker    | Same as api + `WORKER_CONCURRENCY`                                                                                                                                                     | Shares Redis + Postgres with api                             |
-| web       | None required (static)                                                                                                                                                                 | Rebuild on copy changes                                      |
+| App       | Required env                                                                                                                                                                                                   | Notes                                                        |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| dashboard | `DATABASE_URL` (Supabase, transaction pooler on 6543), `AUTH_SECRET` (32+ chars, generated), `AUTH_URL=https://app.calder.click`, `GOOGLE_*`, `GITHUB_*`, `FOUNDER_EMAILS`, `API_URL=https://api.calder.click` | `ALLOW_DEV_LOGIN` must be unset                              |
+| api       | `DATABASE_URL`, `REDIS_URL` (`rediss://` Upstash), `AUTH_SECRET`, `AWS_*` (SES), `WEBHOOK_SIGNING_SECRET`, `ADMIN_API_KEY`                                                                                     | Migrations run before deploy (see Migration execution below) |
+| worker    | Same as api + `WORKER_CONCURRENCY`                                                                                                                                                                             | Shares Redis + Postgres with api                             |
+| web       | None required (static)                                                                                                                                                                                         | Rebuild on copy changes                                      |
 
 Secrets live in the hosting provider's env store (Vercel env / container
 secrets), never in the repo. Rotate `AUTH_SECRET` invalidates all sessions by
@@ -539,9 +539,9 @@ Every PR: secret scan → dependency audit (`node scripts/security-audit.mjs`) �
   Where the credential lives: CI runs this as the `migrate` job on every push
   to `main`, reading `secrets.MIGRATION_DATABASE_URL`. It is **not** an
   application variable — `calder-api` and `calder-dashboard` keep the pooled
-  `DATABASE_URL` (pooler host, `channel_binding=require`) and nothing at
-  runtime reads `MIGRATION_DATABASE_URL`. The secret is the same Neon database
-  with two edits, both required:
+  `DATABASE_URL` (transaction pooler, port 6543) and nothing at
+  runtime reads `MIGRATION_DATABASE_URL`. On Neon, the secret was that project's
+  direct endpoint with two edits, both required:
 
   1. drop `-pooler` from the host — DDL and advisory locks need the direct
      endpoint, not the pooler;
@@ -551,6 +551,15 @@ Every PR: secret scan → dependency audit (`node scripts/security-audit.mjs`) �
   The job's first step fails with one sentence if the secret is empty, points
   at `localhost`/`127.0.0.1`, or still carries a `-pooler` host, so a missing
   secret never shows up as a bare `ECONNREFUSED`.
+
+  **Production moved to Supabase (December 2026).** The hostname rule inverts
+  there: `db.<ref>.supabase.co` is
+  IPv6-only, which GitHub runners cannot reach, and both pooling modes live
+  behind one hostname — so the migration secret is the **session** pooler,
+  `aws-0-<region>.pooler.supabase.com:5432`, which the guard allows on purpose.
+  The transaction pooler on `6543` is what the guard rejects there, because a
+  DDL statement or an advisory lock cannot outlive a transaction-pooled
+  connection. Full procedure: `docs/RUNBOOK-supabase-cutover.md`.
 
 - [ ] Performance budget thresholds (LCP/CLS/bundle size)
 

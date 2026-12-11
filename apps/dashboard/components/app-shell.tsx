@@ -95,6 +95,12 @@ interface NavGroup {
   items: NavItem[];
 }
 
+/**
+ * Nav badge labels. `pro` is sold as Growth (ADR-062); the tier id is old, the
+ * name a customer sees is not.
+ */
+const TIER_BADGE = { PRO: "Growth", PREMIUM: "Premium", SCALE: "Scale" } as const;
+
 export function AppShell({
   user,
   memberships,
@@ -452,7 +458,7 @@ export function AppShell({
                         )}
                         {item.tier && (
                           <span className="shell-nav-tier">
-                            {item.tier === "PRO" ? "Pro" : item.tier}
+                            {TIER_BADGE[item.tier]}
                           </span>
                         )}
                       </>

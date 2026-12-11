@@ -12,7 +12,7 @@ export function fmtPct(n: number, digits = 1): string {
   return `${n.toFixed(digits)}%`;
 }
 
-export function fmtMoney(cents: number, currency: "NGN" | "USD" = "NGN"): string {
+export function fmtMoney(cents: number, currency: "NGN" | "USD" = "USD"): string {
   const symbol = currency === "NGN" ? "₦" : "$";
   const value = cents / 100;
   if (value >= 1_000_000) return `${symbol}${(value / 1_000_000).toFixed(2)}M`;

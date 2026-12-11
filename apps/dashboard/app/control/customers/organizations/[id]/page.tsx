@@ -25,6 +25,7 @@ export default async function OrgDetailPage({ params }: { params: Promise<{ id: 
     activeSubscription,
     plan,
     monthlyCents,
+    currency,
     usage,
     audit,
     transports,
@@ -82,8 +83,8 @@ export default async function OrgDetailPage({ params }: { params: Promise<{ id: 
         />
         <Stat
           label="Monthly list price"
-          value={monthlyCents ? fmtMoney(monthlyCents) : "₦0"}
-          hint="NGN · not collected revenue"
+          value={monthlyCents ? fmtMoney(monthlyCents, currency) : fmtMoney(0, currency)}
+          hint="USD · not collected revenue"
         />
         <Stat label="Members" value={fmtInt(members.length)} />
         <Stat
@@ -318,14 +319,15 @@ export default async function OrgDetailPage({ params }: { params: Promise<{ id: 
               defaultValue={plan?.tier ?? "free"}
               aria-label="Plan tier"
             >
-              {(plan?.tier === "premium" || plan?.tier === "scale") && (
+              {plan?.tier === "premium" && (
                 <option value={plan.tier} disabled>
                   {planDisplayLabel(plan.tier)} — retired
                 </option>
               )}
-              <option value="free">Beginner</option>
+              <option value="free">Free</option>
               <option value="starter">Starter</option>
-              <option value="pro">Pro</option>
+              <option value="pro">Growth</option>
+              <option value="scale">Scale</option>
             </select>
             <input
               className="cp-input"

@@ -12,8 +12,10 @@ import {
   getDb,
   organizations,
   organizationMembers,
+  plans,
   projects,
   senderIdentities,
+  subscriptions,
   suppressions,
   users,
   webhooks,
@@ -62,6 +64,24 @@ gate("project transfer (live Postgres)", () => {
       { id: `om_b_${suffix}`, organizationId: orgB, userId: ownerId, role: "owner" },
       { id: `om_c_${suffix}`, organizationId: orgA, userId: strangerId, role: "member" },
     ]);
+    // This destination must have room for an incoming project *and* a project
+    // squatting on its slug. Free's ceiling is one project (ADR-062), so the
+    // slug-conflict case would be refused for capacity, not for its slug.
+    const [starterPlan] = await db
+      .select({ id: plans.id })
+      .from(plans)
+      .where(eq(plans.tier, "starter"));
+    if (starterPlan) {
+      await db
+        .insert(subscriptions)
+        .values({
+          id: `sub_${suffix}`,
+          organizationId: orgB,
+          planId: starterPlan.id,
+          status: "active",
+        })
+        .onConflictDoNothing();
+    }
     await db.insert(projects).values([
       {
         id: projectId,
@@ -317,8 +337,8 @@ gate("project transfer (live Postgres)", () => {
 
 /**
  * A refusal must be total. The destination here is on the free plan, whose
- * ceiling is two domains, and it already has two — so the incoming project's
- * single domain does not fit. The project must still be exactly where it was,
+ * ceiling is one domain (ADR-062), and it already has two — so the incoming
+ * project's single domain does not fit. The project must still be exactly where it was,
  * with its domain, its suppressions and no audit rows anywhere.
  */
 gate("project transfer refuses a destination that has no room", () => {
@@ -381,7 +401,7 @@ gate("project transfer refuses a destination that has no room", () => {
       projectId,
       destinationOrganizationId: orgFull,
     });
-    expect(preview.destinationDomains).toEqual({ used: 2, limit: 2 });
+    expect(preview.destinationDomains).toEqual({ used: 2, limit: 1 });
     expect(preview.blockers.join(" ")).toMatch(/room for 0 more domains/);
   });
 

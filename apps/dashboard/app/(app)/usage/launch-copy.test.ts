@@ -48,9 +48,10 @@ describe("launch Usage copy", () => {
   it("retains real counters/limits without offering billing or claiming inbox delivery", async () => {
     const html = renderToStaticMarkup(await UsagePage());
     expect(html).toContain("Provider-Accepted Sends");
-    expect(html).toContain("12 / 5,000");
+    expect(html).toContain("12 / 3,000");
     expect(html).toContain("Daily live submissions:");
-    expect(html).toContain("500");
+    // Free's daily cap is 100 since ADR-062 (it was 500).
+    expect(html).toContain("100");
     expect(html).toContain("Prepaid credits");
     expect(html).toContain("A pass adds daily capacity only");
     expect(html).not.toContain("Billing is not available yet");

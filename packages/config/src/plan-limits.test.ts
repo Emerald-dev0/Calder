@@ -14,6 +14,7 @@ import {
   USAGE_WARNING_RATIOS,
   checkInboundAllowance,
   checkResourceLimit,
+  currencyForCountry,
   formatPlanPrice,
   inboundUpgradeTier,
   planInboundEmailsLimit,
@@ -32,12 +33,15 @@ import {
  * with it — and the diff explains itself.
  */
 describe("plan catalogue", () => {
-  it("sells exactly three commercial plans, with the sanctioned display names", () => {
-    expect(COMMERCIAL_PLAN_ORDER).toEqual(["free", "starter", "pro"]);
+  it("sells exactly four commercial plans, with the sanctioned display names", () => {
+    // ADR-062: the tier ids are historical, the names are what customers read.
+    // `pro` is sold as Growth, `scale` is on sale again after being retired.
+    expect(COMMERCIAL_PLAN_ORDER).toEqual(["free", "starter", "pro", "scale"]);
     expect(COMMERCIAL_PLAN_ORDER.map((t) => PLAN_LIMITS[t].displayName)).toEqual([
-      "Beginner",
+      "Free",
       "Starter",
-      "Pro",
+      "Growth",
+      "Scale",
     ]);
     // PLAN_ORDER is the commercial order; it must never point at a retired tier.
     expect(PLAN_ORDER).toEqual([...COMMERCIAL_PLAN_ORDER]);
@@ -46,13 +50,13 @@ describe("plan catalogue", () => {
   it("still knows every historical tier, including the retired ones", () => {
     expect(KNOWN_TIERS).toEqual(["free", "starter", "pro", "premium", "scale"]);
     expect(KNOWN_TIERS.map((t) => PLAN_LIMITS[t].displayName)).toEqual([
-      "Beginner",
+      "Free",
       "Starter",
-      "Pro",
+      "Growth",
       "Premium",
       "Scale",
     ]);
-    expect(RETIRED_TIERS).toEqual(["premium", "scale"]);
+    expect(RETIRED_TIERS).toEqual(["premium"]);
     for (const tier of KNOWN_TIERS) {
       expect(PLAN_LIMITS[tier].retired, tier).toBe(
         (RETIRED_TIERS as readonly string[]).includes(tier)
@@ -65,24 +69,27 @@ describe("plan catalogue", () => {
     expect(isCommercialTier("starter")).toBe(true);
     expect(isCommercialTier("pro")).toBe(true);
     expect(isCommercialTier("premium")).toBe(false);
-    expect(isCommercialTier("scale")).toBe(false);
+    expect(isCommercialTier("scale")).toBe(true);
     expect(isCommercialTier("gold")).toBe(false);
     expect(isCommercialTier(null)).toBe(false);
   });
 
-  it("resolves retired tiers to their own historical limits, never to Beginner", () => {
+  it("resolves a retired tier to its own historical limits, never to Free", () => {
     expect(planFor("premium").displayName).toBe("Premium");
     expect(planFor("premium").emailsPerMonth).toBe(250_000);
     expect(planFor("premium").projects).toBe(50);
-    expect(planFor("scale").emailsPerMonth).toBeNull();
     expect(planDisplayName("premium")).toBe("Premium");
     expect(PLAN_LIMITS.premium.retired).toBe(true);
+    // Scale was retired and is back on sale, with real numbers.
+    expect(planFor("scale").retired).toBe(false);
+    expect(planFor("scale").emailsPerMonth).toBe(200_000);
   });
 
   it("rejects retired and unknown tiers for new assignments", () => {
     expect(assertAssignableTier("pro")).toBe("pro");
     expect(assertAssignableTier("free")).toBe("free");
-    for (const tier of ["premium", "scale", "gold", "", null, undefined]) {
+    expect(assertAssignableTier("scale")).toBe("scale");
+    for (const tier of ["premium", "gold", "", null, undefined]) {
       expect(() => assertAssignableTier(tier), String(tier)).toThrow(UnassignablePlanTierError);
     }
     try {
@@ -96,18 +103,19 @@ describe("plan catalogue", () => {
   });
 
   it("matches the approved email allowances", () => {
-    expect(planEmailsLimit("free")).toBe(5_000);
+    expect(planEmailsLimit("free")).toBe(3_000);
     expect(planEmailsLimit("starter")).toBe(10_000);
     expect(planEmailsLimit("pro")).toBe(50_000);
     expect(planEmailsLimit("premium")).toBe(250_000);
-    expect(planEmailsLimit("scale")).toBeNull();
+    expect(planEmailsLimit("scale")).toBe(200_000);
   });
 
   it("matches the approved resource limits", () => {
     const table = {
-      free: { projects: 3, domains: 2, senders: 5, seats: 1, receivingDomains: 2 },
-      starter: { projects: 3, domains: 3, senders: 10, seats: 2, receivingDomains: 3 },
-      pro: { projects: 10, domains: 10, senders: 25, seats: 5, receivingDomains: 10 },
+      free: { projects: 1, domains: 1, senders: 5, seats: 1, receivingDomains: 1 },
+      starter: { projects: 3, domains: 2, senders: 10, seats: 3, receivingDomains: 2 },
+      pro: { projects: 10, domains: 5, senders: 25, seats: 5, receivingDomains: 5 },
+      scale: { projects: 25, domains: 15, senders: 60, seats: 10, receivingDomains: 15 },
       premium: { projects: 50, domains: 50, senders: 100, seats: 15, receivingDomains: 50 },
     } as const;
     for (const [tier, expected] of Object.entries(table)) {
@@ -117,19 +125,23 @@ describe("plan catalogue", () => {
         );
       }
     }
-    for (const resource of LIMITED_RESOURCES) {
-      expect(resourceLimit("scale", resource)).toBeNull();
+    // No commercial plan is uncapped any more: Scale replaced "contact us"
+    // with published numbers, which is the whole point of the price book.
+    for (const tier of COMMERCIAL_PLAN_ORDER) {
+      for (const resource of LIMITED_RESOURCES) {
+        expect(resourceLimit(tier, resource), `${tier}.${resource}`).not.toBeNull();
+      }
     }
   });
 
   it("records retention per tier and enforces it since the sweep landed", () => {
     expect(PLAN_LIMITS.free.retentionDays).toBe(7);
-    expect(PLAN_LIMITS.starter.retentionDays).toBe(14);
-    expect(PLAN_LIMITS.pro.retentionDays).toBe(30);
+    expect(PLAN_LIMITS.starter.retentionDays).toBe(30);
+    expect(PLAN_LIMITS.pro.retentionDays).toBe(90);
+    expect(PLAN_LIMITS.scale.retentionDays).toBe(180);
     expect(PLAN_LIMITS.premium.retentionDays).toBe(90);
-    for (const tier of KNOWN_TIERS)
-      expect(PLAN_LIMITS[tier].gmailSenders).toBe(tier === "scale" ? null : 2);
-    expect(PLAN_LIMITS.free.dailySendCap).toBe(500);
+    for (const tier of KNOWN_TIERS) expect(PLAN_LIMITS[tier].gmailSenders).toBe(2);
+    expect(PLAN_LIMITS.free.dailySendCap).toBe(100);
     expect(PLAN_LIMITS.premium.dailySendCap).toBeNull();
     // Retention left this list when `enforceRetention` started applying it.
     expect([...UNENFORCED_PLAN_LIMITS]).toEqual(["gmailSenders", "inboundStorageMb"]);
@@ -144,33 +156,66 @@ describe("plan catalogue", () => {
   it("prices NGN and USD independently, removed the old Pro figures", () => {
     expect(formatPlanPrice("free", "NGN")).toBe("₦0");
     expect(formatPlanPrice("free", "USD")).toBe("$0");
-    expect(formatPlanPrice("starter", "NGN")).toBe("₦5,000");
-    expect(formatPlanPrice("starter", "USD")).toBe("$5");
-    expect(formatPlanPrice("pro", "NGN")).toBe("₦20,000");
-    expect(formatPlanPrice("pro", "USD")).toBe("$18");
+    expect(formatPlanPrice("starter", "NGN")).toBe("₦9,500");
+    expect(formatPlanPrice("starter", "USD")).toBe("$7");
+    expect(formatPlanPrice("pro", "NGN")).toBe("₦25,900");
+    expect(formatPlanPrice("pro", "USD")).toBe("$19");
+    expect(formatPlanPrice("scale", "NGN")).toBe("₦94,900");
+    expect(formatPlanPrice("scale", "USD")).toBe("$69");
     expect(formatPlanPrice("premium", "NGN")).toBe("₦75,000");
     expect(formatPlanPrice("premium", "USD")).toBe("$65");
-    expect(formatPlanPrice("scale", "NGN")).toBe("Custom");
-    expect(formatPlanPrice("scale", "USD")).toBe("Custom");
-    // The superseded Pro pricing must not survive anywhere in the catalogue.
-    expect(formatPlanPrice("pro", "NGN")).not.toBe("₦25,000");
-    expect(formatPlanPrice("pro", "USD")).not.toBe("$15");
+    // Naira is a regional price, not a conversion of the dollar price: ₦9,500
+    // is not ₦5 × the FX rate, and it must not be recomputed from USD anywhere.
+    expect(formatPlanPrice("starter", "NGN")).not.toBe("₦7");
   });
 
-  it("falls back to Beginner for an unknown or missing tier", () => {
-    expect(planFor(null).displayName).toBe("Beginner");
-    expect(planFor("").displayName).toBe("Beginner");
-    expect(planFor("gold").displayName).toBe("Beginner");
-    expect(planEmailsLimit("gold")).toBe(5_000);
-    expect(planDisplayName(undefined)).toBe("Beginner");
+  it("charges Nigeria the naira list and every other country the dollar list", () => {
+    expect(currencyForCountry("NG")).toBe("NGN");
+    expect(currencyForCountry("ng")).toBe("NGN");
+    expect(currencyForCountry(" NG ")).toBe("NGN");
+    expect(currencyForCountry("US")).toBe("USD");
+    expect(currencyForCountry("GB")).toBe("USD");
+    expect(currencyForCountry("GH")).toBe("USD");
+    // An account that has not declared a country is billed in naira: it is the
+    // rail the merchant account can always settle, and it is a published price
+    // list rather than a conversion. Declaring a country moves it to dollars.
+    expect(currencyForCountry(null)).toBe("NGN");
+    expect(currencyForCountry(undefined)).toBe("NGN");
+    expect(currencyForCountry("")).toBe("NGN");
+  });
+
+  it("prices every commercial plan in both currencies, with no nulls", () => {
+    for (const tier of COMMERCIAL_PLAN_ORDER) {
+      for (const currency of ["NGN", "USD"] as const) {
+        const amount = PLAN_LIMITS[tier].price[currency];
+        expect(amount, `${tier}.${currency}`).not.toBeNull();
+        expect(Number.isInteger(amount), `${tier}.${currency} integers`).toBe(true);
+      }
+    }
+    // Naira is not a conversion of the dollar price: the two lists differ by
+    // more than a rounding error at every paid tier.
+    for (const tier of ["starter", "pro", "scale"] as const) {
+      const usd = PLAN_LIMITS[tier].price.USD!;
+      const ngn = PLAN_LIMITS[tier].price.NGN!;
+      expect(ngn / 100, `${tier} naira is a price, not a rate`).not.toBe(usd / 100);
+    }
+  });
+
+  it("falls back to Free for an unknown or missing tier", () => {
+    expect(planFor(null).displayName).toBe("Free");
+    expect(planFor("").displayName).toBe("Free");
+    expect(planFor("gold").displayName).toBe("Free");
+    expect(planEmailsLimit("gold")).toBe(3_000);
+    expect(planDisplayName(undefined)).toBe("Free");
   });
 });
 
 describe("warning thresholds", () => {
   it("are computed from the allowance, not hardcoded per plan", () => {
-    expect(planWarningThresholds("free")).toEqual([2_500, 4_000]);
+    expect(planWarningThresholds("free")).toEqual([1_500, 2_400]);
     expect(planWarningThresholds("starter")).toEqual([5_000, 8_000]);
     expect(planWarningThresholds("pro")).toEqual([25_000, 40_000]);
+    expect(planWarningThresholds("scale")).toEqual([100_000, 160_000]);
     expect(planWarningThresholds("premium")).toEqual([125_000, 200_000]);
   });
 
@@ -182,29 +227,30 @@ describe("warning thresholds", () => {
     }
   });
 
-  it("are empty for an unmetered plan", () => {
-    expect(planWarningThresholds("scale")).toEqual([]);
+  it("are never empty for a plan on sale: every commercial plan is metered", () => {
+    for (const tier of COMMERCIAL_PLAN_ORDER) {
+      expect(planWarningThresholds(tier).length, tier).toBe(USAGE_WARNING_RATIOS.length);
+    }
   });
 });
 
 describe("checkResourceLimit", () => {
   it("allows creation below the ceiling", () => {
-    const d = checkResourceLimit("free", "projects", 2);
+    const d = checkResourceLimit("free", "projects", 0);
     expect(d.allowed).toBe(true);
-    expect(d.limit).toBe(3);
+    expect(d.limit).toBe(1);
   });
 
   it("refuses creation at the ceiling with a code, a message and an upgrade pointer", () => {
-    const d = checkResourceLimit("free", "projects", 3);
+    const d = checkResourceLimit("free", "projects", 1);
     expect(d.allowed).toBe(false);
     expect(d.code).toBe("plan_limit_reached");
-    expect(d.limit).toBe(3);
-    expect(d.used).toBe(3);
-    expect(d.message).toContain("Beginner");
-    expect(d.message).toContain("3 projects");
-    // Starter does not raise the project ceiling, so the pointer must skip it.
-    expect(d.upgradeTier).toBe("pro");
-    expect(d.upgradeDisplayName).toBe("Pro");
+    expect(d.limit).toBe(1);
+    expect(d.used).toBe(1);
+    expect(d.message).toContain("Free");
+    // Free now has one project, so Starter is the first plan that raises it.
+    expect(d.upgradeTier).toBe("starter");
+    expect(d.upgradeDisplayName).toBe("Starter");
   });
 
   it("lets an over-limit workspace keep what it has but add nothing", () => {
@@ -222,8 +268,10 @@ describe("checkResourceLimit", () => {
     expect(d.message).toContain("Contact us");
   });
 
-  it("never blocks a custom plan", () => {
-    expect(checkResourceLimit("scale", "domains", 10_000).allowed).toBe(true);
+  it("enforces the top plan too", () => {
+    // Scale is on sale with published numbers, so it is capped like the rest.
+    expect(checkResourceLimit("scale", "domains", 14).allowed).toBe(true);
+    expect(checkResourceLimit("scale", "domains", 15).allowed).toBe(false);
   });
 
   it("fails closed for an unknown tier", () => {
@@ -253,16 +301,18 @@ describe("checkResourceLimit", () => {
     // The lookup falls back to Beginner's *name* for unknown strings, but the
     // decision above never consults a limit, so nothing is gated.
     expect(checkResourceLimit("internal", "seats", 99).allowed).toBe(true);
-    expect(planDisplayName("internal")).toBe("Beginner");
+    expect(planDisplayName("internal")).toBe("Free");
   });
 
   it("skips tiers that do not raise this particular ceiling", () => {
-    expect(upgradeTierFor("free", "domains")).toBe("starter"); // 2 → 3
-    expect(upgradeTierFor("starter", "projects")).toBe("pro"); // 3 → 3 → 10
+    expect(upgradeTierFor("free", "domains")).toBe("starter"); // 1 → 2
+    expect(upgradeTierFor("starter", "domains")).toBe("pro"); // 2 → 5
+    expect(upgradeTierFor("starter", "projects")).toBe("pro"); // 3 → 10
+    expect(upgradeTierFor("pro", "projects")).toBe("scale"); // 10 → 25
     // Retired tiers have no commercial successor and are never suggested.
     expect(upgradeTierFor("premium", "projects")).toBeNull();
     expect(upgradeTierFor("scale", "projects")).toBeNull();
-    expect(upgradeTierFor("free", "projects")).toBe("pro");
+    expect(upgradeTierFor("free", "projects")).toBe("starter");
   });
 
   it("uses the right noun for a single seat", () => {
@@ -274,12 +324,18 @@ describe("checkResourceLimit", () => {
 describe("inbound allowance", () => {
   it("is its own dimension, never derived from the outbound allowance", () => {
     // A 10,000-outbound plan is not a 10,000-inbound plan by accident.
-    const table = { free: 500, starter: 2_000, pro: 10_000, premium: 50_000 } as const;
+    const table = {
+      free: 500,
+      starter: 2_000,
+      pro: 10_000,
+      scale: 50_000,
+      premium: 50_000,
+    } as const;
     for (const [tier, expected] of Object.entries(table)) {
       expect(planInboundEmailsLimit(tier), tier).toBe(expected);
       expect(planInboundEmailsLimit(tier), tier).not.toBe(planEmailsLimit(tier));
     }
-    expect(planInboundEmailsLimit("scale")).toBeNull();
+    expect(planInboundEmailsLimit("scale")).toBe(50_000);
     // Unknown tiers fail closed to Beginner, exactly as the outbound side does.
     expect(planInboundEmailsLimit("gold")).toBe(500);
     expect(planInboundEmailsLimit(undefined)).toBe(500);
@@ -294,17 +350,18 @@ describe("inbound allowance", () => {
     expect(refused.code).toBe("inbound_quota_exhausted");
     expect(refused.limit).toBe(500);
     expect(refused.received).toBe(500);
-    expect(refused.message).toContain("Beginner");
+    expect(refused.message).toContain("Free");
     expect(refused.message).toContain("inbound");
     expect(refused.upgradeTier).toBe("starter");
     expect(refused.upgradeDisplayName).toBe("Starter");
   });
 
-  it("treats a contract plan as uncapped rather than as zero", () => {
-    const d = checkInboundAllowance("scale", 10_000_000);
-    expect(d.allowed).toBe(true);
-    expect(d.limit).toBeNull();
-    expect(d.upgradeTier).toBeUndefined();
+  it("refuses at the top plan's real inbound ceiling", () => {
+    const d = checkInboundAllowance("scale", 50_000);
+    expect(d.allowed).toBe(false);
+    expect(d.limit).toBe(50_000);
+    // Nothing above Scale raises the ceiling, so no upgrade is suggested.
+    expect(d.upgradeTier).toBeNull();
   });
 
   it("exempts internal workspaces the same way the send path does", () => {
@@ -316,7 +373,7 @@ describe("inbound allowance", () => {
   it("points at the next plan that actually raises the ceiling", () => {
     expect(inboundUpgradeTier("free")).toBe("starter");
     expect(inboundUpgradeTier("starter")).toBe("pro");
-    expect(inboundUpgradeTier("pro")).toBeNull();
+    expect(inboundUpgradeTier("pro")).toBe("scale");
     expect(inboundUpgradeTier("premium")).toBeNull();
   });
 });

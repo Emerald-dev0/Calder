@@ -14,15 +14,20 @@ Primitives: Transactional email (live) + marketing email (in development)
 > and in some cases partly coded, but they are **not in this release**: their
 > APIs and dashboard surfaces are disabled and labelled Coming Soon.
 >
+> **ADR-061 (2026-12-08).** Calder is **email only**: no SMS, WhatsApp or push,
+> now or as a promised expansion. The next product area is lifecycle automation,
+> and AI drafts into it — it never activates a sequence on its own.
+>
 > Pricing in §11 is reconciled with `packages/config/src/plan-limits.ts` and
-> ADR-057 (2026-11-08): exactly **three commercial plans** — Beginner, Starter and
-> Pro. Premium and Scale are **retired**; their historical rows and limits remain
-> readable but they are not sold or assignable. Log-retention periods and
-> per-plan environments are no longer claimed because no code enforces them.
+> ADR-062 (2026-11-08): exactly **four commercial plans** — Free, Starter, Growth
+> and Scale — with a naira list for Nigeria and a dollar list elsewhere. Premium
+> is **retired**; its historical row and limits remain readable but it is not sold
+> or assignable. Log-retention periods and per-plan environments are no longer
+> claimed because no code enforces them.
 
 ## 1. Summary
 
-Calder is developer-first communication infrastructure, starting with transactional email and designed to expand into a broader communication layer (OTP, SMS, push) without architectural rework.
+Calder is email infrastructure for applications: transactional mail first, then lifecycle engagement. It is **email only** — no SMS, no WhatsApp, no push, neither now nor as a promised expansion (ADR-061). Growth comes from depth in email — sending, receiving, engagement, automation — not from adding channels.
 
 Positioning: **Calder, email infrastructure for applications.** Transactional mail (OTPs, resets, receipts, alerts) and marketing mail (campaigns, lifecycle) on two streams over one pipeline, one API, one event log. Differentiation comes from developer experience + domain intelligence + debuggability + separate-stream reputation + two locally-priced currencies + distinctive design, combined, not any single feature.
 
@@ -78,21 +83,29 @@ Versioned from first release (`/v1/...`). Predictable error shape: `{ error: { c
 
 Calder exposes **REST API** (modern applications, SDKs) and **SMTP** (`smtp.calder.com:587`, STARTTLS; project-scoped username + generated secret) for existing stacks and SMTP-native libraries (Nodemailer, smtplib, Laravel/Django mailers, etc.). Both converge into the same ingestion → queue → worker → provider pipeline: one email model, one event lifecycle, one usage meter, one billable event. SMTP is a standard-protocol interface, not a second delivery system. No anonymous relay, ever, authentication and TLS are mandatory. Full spec: `docs/SMTP.md`.
 
-## 11. Pricing (reconciled 2026-11-08; originally locked 2026-09-14)
+## 11. Pricing (reconciled 2026-11-08 with ADR-062; originally locked 2026-09-14)
 
 Free plan and no-domain project emails carry a “Sent with Calder” footer and abuse reporting link. Paid projects with a verified domain may remove it in settings; eligibility is checked at delivery.
 
-| Plan     | USD | NGN     | Emails / month | Projects | Domains | Team | Support   |
-| -------- | --- | ------- | -------------- | -------- | ------- | ---- | --------- |
-| Beginner | $0  | ₦0      | 5,000          | 3        | 2       | 1    | Community |
-| Starter  | $5  | ₦5,000  | 10,000         | 3        | 3       | 2    | Email     |
-| Pro      | $18 | ₦20,000 | 50,000         | 10       | 10      | 5    | Email     |
+| Plan    | USD/mo | NGN/mo  | Emails / month | Daily  | Projects | Domains | Team | Support   |
+| ------- | ------ | ------- | -------------- | ------ | -------- | ------- | ---- | --------- |
+| Free    | $0     | ₦0      | 3,000          | 100    | 1        | 1       | 1    | Community |
+| Starter | $7     | ₦9,500  | 10,000         | 1,000  | 3        | 2       | 3    | Email     |
+| Growth  | $19    | ₦25,900 | 50,000         | 5,000  | 10       | 5       | 5    | Email     |
+| Scale   | $69    | ₦94,900 | 200,000        | 20,000 | 25       | 15      | 10   | Priority  |
 
-Premium and Scale are **retired from the commercial offering** (ADR-057). Existing
-subscriptions on those tiers keep their limits and are not downgraded, but the
-tiers are not sold, not shown on `/pricing` and cannot be assigned. No annual,
-usage or overage tiers are offered. Payments are not live: these are catalogue
-prices, not a working checkout.
+Naira and dollar prices are separate regional price points, not conversions:
+Nigerian billing addresses pay the naira list, everyone else pays the dollar
+list (ADR-062, which supersedes ADR-058's USD-only position). The database tier
+ids are older than the names — `pro` is sold as Growth, and `scale` came back
+from retirement — so the catalogue, not marketing copy, decides what a plan is.
+
+Premium is **retired from the commercial offering**. Existing subscriptions keep
+their limits and are not downgraded, but the tier is not sold, not shown on
+`/pricing` and cannot be assigned. AI usage is metered separately from email and
+priced per plan; overage is sold as top-ups ($0.45 / 1,000). Neither has an
+enforcement path yet. Payments are not live: these are catalogue prices, not a
+working checkout.
 
 Not claimed on any plan because nothing enforces it: log-retention periods,
 per-plan environments, tier-restricted key scopes or webhook replay. Scoped API
@@ -100,7 +113,7 @@ keys, webhook replay and audit logs are available on every plan today.
 
 Marketing allowances, counted in **contacts**, are **not part of this release**.
 The marketing suite (campaigns, audiences, segments, automations, preference
-centre) is Coming Soon on every plan, including Beginner; its API returns
+centre) is Coming Soon on every plan, including Free; its API returns
 `403 feature_not_available` and its dashboard surfaces are disabled. When it
 ships, transactional and marketing streams keep separate suppression, consent,
 rate limits and allowances.
@@ -155,7 +168,7 @@ Prefer CLI tooling (GitHub CLI, Vercel CLI, database migration CLIs, etc.) over 
 
 ## 16. What we will NOT do
 
-Immediately: build microservices everywhere, support every email provider, build SMS/push, build marketing automation, build a complex AI layer, add trendy dependencies without reason, expose internal services publicly, create documentation nobody reads, let AI agents invent architecture or visual style outside `docs/DESIGN.md`, optimize for imaginary scale.
+Immediately: build microservices everywhere, support every email provider, add SMS/WhatsApp/push channels, build every automation shape before one works end to end, build a complex AI layer before the engine it writes into exists, add trendy dependencies without reason, expose internal services publicly, create documentation nobody reads, let AI agents invent architecture or visual style outside `docs/DESIGN.md`, optimize for imaginary scale.
 
 ## 17. Decision log
 

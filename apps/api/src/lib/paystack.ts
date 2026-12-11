@@ -111,7 +111,8 @@ export interface InitializeInput {
   email: string;
   /** Integer minor units (cents). Never a float. */
   amountCents: number;
-  currency: "USD";
+  /** The currency the customer is quoted in. Paystack settles what it is told. */
+  currency: "NGN" | "USD";
   reference: string;
   callbackUrl?: string;
   planCode?: string;
@@ -133,6 +134,10 @@ export async function initializeTransaction(
       amount: input.amountCents,
       currency: input.currency,
       reference: input.reference,
+      // Card only (ADR-063): Mastercard, Visa and Verve. No bank transfer, no
+      // USSD, no mobile money — those are unreconciled money we cannot refund
+      // automatically, and the product is priced for cards.
+      channels: ["card"],
       ...(input.callbackUrl ? { callback_url: input.callbackUrl } : {}),
       ...(input.planCode ? { plan: input.planCode } : {}),
       metadata: { ...input.metadata, currency: input.currency },
@@ -171,7 +176,7 @@ export async function refundTransaction(
 /** Amount + currency guard used before any fulfillment. */
 export function assertPaymentMatches(
   transaction: Pick<PaystackTransaction, "status" | "amount" | "currency">,
-  expected: { amountCents: number; currency: "USD" }
+  expected: { amountCents: number; currency: string }
 ): void {
   if (transaction.status !== "success") {
     throw new Error(`Payment not successful (status: ${transaction.status})`);

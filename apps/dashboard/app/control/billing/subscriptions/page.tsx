@@ -2,6 +2,7 @@ import Link from "next/link";
 import { fmtDate, fmtInt, fmtMoney } from "@/lib/control/format";
 import { requireSection } from "@/lib/control/guard";
 import { subscriptionRows } from "@/lib/control/queries";
+import { currencyForCountry } from "@calder/config";
 import { Badge, BarList, Dot, PageHeader, Panel, Stat } from "@/control/_components/ui";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +18,11 @@ const TONE: Record<string, "ok" | "warn" | "bad" | "info" | "idle"> = {
 export default async function SubscriptionsPage() {
   await requireSection("billing");
   const rows = await subscriptionRows(100);
+  const latestCurrency = rows[0] ? currencyForCountry(rows[0].organization.country) : undefined;
+  const latestAmount =
+    latestCurrency === undefined
+      ? undefined
+      : rows[0]!.prices.find((p) => p.currency === latestCurrency)?.amountCents;
   const active = rows.filter((r) => r.subscription.status === "active");
   const pastDue = rows.filter((r) => r.subscription.status === "past_due");
   const tierMix = new Map<string, { name: string; orgs: number }>();
@@ -43,7 +49,7 @@ export default async function SubscriptionsPage() {
         />
         <Stat
           label="Latest"
-          value={rows[0] ? fmtMoney(Number(rows[0].price ?? 0)) : "—"}
+          value={latestAmount === undefined ? "—" : fmtMoney(latestAmount, latestCurrency)}
           hint={
             rows[0]
               ? `${rows[0].organization.name} · ${fmtDate(new Date(rows[0].subscription.createdAt))}`
@@ -113,7 +119,13 @@ export default async function SubscriptionsPage() {
                       </Link>
                     </td>
                     <td>{r.plan.name}</td>
-                    <td className="cp-num">{r.price ? fmtMoney(Number(r.price)) : "—"}</td>
+                    <td className="cp-num">
+                      {(() => {
+                        const currency = currencyForCountry(r.organization.country);
+                        const amount = r.prices.find((p) => p.currency === currency)?.amountCents;
+                        return amount === undefined ? "—" : fmtMoney(amount, currency);
+                      })()}
+                    </td>
                     <td>
                       <Badge
                         tone={

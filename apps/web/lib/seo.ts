@@ -119,7 +119,7 @@ export function articleJsonLd(input: {
 export function pricingJsonLd(plans: Plan[]): Record<string, unknown> {
   // Paid catalogue prices are not purchasable yet; do not publish them as live offers.
   const offers = plans
-    .filter((plan) => plan.id === "beginner")
+    .filter((plan) => plan.id === "free")
     .flatMap((plan) => {
       const entries: { currency: string; price: string }[] = [
         { currency: "USD", price: plan.price.USD },

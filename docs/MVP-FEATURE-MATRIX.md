@@ -114,6 +114,10 @@ from the public pricing promise, §6 records the discrepancy.
 
 ### E. Marketing and campaigns (not MVP)
 
+`C` = coming soon, in scope, refusing every request. `D` = not in the product
+scope at all. ADR-061 moved the three lifecycle rows below from `D` to `C`:
+in scope, still unusable, still enforced as unusable.
+
 | Feature                          | Class | Surface                                        | Enforcement                                                                                            |
 | -------------------------------- | ----- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | Marketing overview               | C     | none added                                     | Registry only                                                                                          |
@@ -121,9 +125,9 @@ from the public pricing promise, §6 records the discrepancy.
 | Campaign creation / scheduling   | C     | none                                           | No campaign API exposed                                                                                |
 | Audiences                        | C     | `/audiences` (Coming Soon)                     | `/v1/audiences*` → `403 feature_not_available`; actions guarded                                        |
 | Contacts                         | C     | none                                           | No UI; API gated                                                                                       |
-| Segments                         | D     | none                                           | Not implemented                                                                                        |
-| Marketing automations            | D     | none                                           | Not implemented                                                                                        |
-| Marketing templates              | D     | none                                           | Transactional templates are the MVP feature                                                            |
+| Segments                         | C     | none                                           | In scope since ADR-061, still refusing; needs the contact and event model before it can evaluate       |
+| Marketing automations            | C     | none                                           | In scope since ADR-061 as the next product area; no engine exists yet, so nothing is reachable         |
+| Marketing templates              | C     | none                                           | Transactional templates are the MVP feature; lifecycle templates arrive with the engine                |
 | Campaign analytics               | C     | none                                           | No numbers rendered                                                                                    |
 | Marketing unsubscribe management | C     | none                                           | Transactional unsubscribe/suppression is live and separate                                             |
 

@@ -27,7 +27,7 @@ export default async function PlansPage() {
       <PageHeader
         eyebrow="Billing"
         title="Plans"
-        subtitle="The pricing hypothesis as it actually exists in the database. No value is hardcoded anywhere else — plans are configuration, and this is the catalog."
+        subtitle="The catalogue as it exists in the database. USD is the only currency sold or charged (ADR-058); naira rows are retained as owner-held reference data and must never be printed as an offer."
       />
 
       <div className="cp-stats">

@@ -1310,3 +1310,207 @@ enabled, refuse with `usd_not_enabled`.
 **Consequences.** Live USD sales remain blocked until the owner confirms account
 enablement, settlement currency, fees and recurring-USD support. Mocked tests do
 not prove a live merchant account.
+
+## ADR-061 — Email only; lifecycle automation is the next product area (2026-12-08)
+
+**Context.** The PRD promised expansion into "a broader communication layer
+(OTP, SMS, push)", and §16 listed both marketing automation and an AI layer
+under "what we will not do". That was written for a launch whose risk was
+scope. The risk has moved: a transactional sender with no reason to be chosen
+over SES, Resend or MailerSend competes on price and reliability, where a solo
+founder cannot win. Lifecycle engagement — a waitlist that stays interested
+until launch — is a problem those products do not solve, and it is built from
+the parts this repository already has (templates, sends, inbound, suppression,
+unsubscribe, a durable queue).
+
+**Decision.**
+
+1. **Email only.** No SMS, no WhatsApp, no push. Not in the roadmap, not in
+   launch copy, not "later". Multi-channel is a different company with a
+   different compliance surface (NCC/DND, sender-ID registration, per-channel
+   consent). Removed from PRD §1 and §16.
+2. **Lifecycle automation is the next product area**, and waitlist engagement
+   is its flagship use case rather than a template in a gallery.
+3. **AI drafts, humans activate.** The AI layer produces workflow rows — a
+   strategy, a sequence, suggested delays — which a founder reviews and turns
+   on. No path exists by which a model schedules a send that a person did not
+   approve. "AI that emails your customers on its own" is a support incident
+   waiting for a calendar slot.
+4. **The engine comes before the intelligence.** Triggers, waits, per-contact
+   enrolment and idempotent scheduling are the primitive; a natural-language
+   front end over a missing primitive produces confident nonsense.
+
+**Consequences.**
+
+- `marketing_automations`, `marketing_templates` and `segments` move from
+  `not_supported` to `coming_soon`: in scope, still refusing every request,
+  still labelled Coming Soon. The registry keeps them `mvp: false` until they
+  work.
+- The marketing suite (`broadcasts`, `audiences`, `contacts`) stays
+  `coming_soon`. Automation without contacts is a shell, and both need the
+  consent model before either can send.
+- Every send the engine produces must be as traceable as a transactional API
+  send: same email row, same idempotency, same suppression and unsubscribe
+  path. A second delivery pipeline is not a shortcut, it is a second set of
+  bugs.
+- Honest cost: this is the largest feature since sending itself, it is not in
+  the current MVP, and it does not get to delay anything already promised.
+
+## ADR-062 — The published price book: four plans, naira and dollars (2026-11-08)
+
+**Context.** ADR-057 retired Premium and Scale and left three plans; ADR-058 then
+made the commercial surface USD-only. Both were decisions about a launch that
+had no customers. The owner has now published the price book Calder is actually
+selling: four plans, a naira list for Nigeria and a dollar list for everyone
+else, AI metered separately, and overage sold as top-ups rather than as a
+prepaid credit pack. The price book is the decision; this ADR records it and the
+code changes that implement it.
+
+**Decision.**
+
+1. **Four plans are sold.** Free, Starter, Growth, Scale. Premium is retired and
+   is the only retired tier.
+2. **Two regional price lists.** Naira for Nigerian billing addresses, US dollars
+   internationally. Neither is computed from the other. This supersedes ADR-058
+   on currency; ADR-058's prepaid-credit and burst-pass machinery is left in
+   place but is now contested (see 8).
+3. **Tier ids do not change.** The enum keeps `free`, `starter`, `pro`,
+   `premium`, `scale`. `pro` is _sold as_ **Growth**; `scale` is un-retired and
+   sold as **Scale**; `free` is _sold as_ **Free** (it was "Beginner"). Renaming
+   an enum value would be a migration against subscription rows for no
+   customer-visible benefit, so only display names moved.
+
+| Plan    |  NGN/mo | USD/mo | Emails/mo |  Daily | Projects | Domains | Senders | Seats |  History | Inbound/mo |
+| ------- | ------: | -----: | --------: | -----: | -------: | ------: | ------: | ----: | -------: | ---------: |
+| Free    |      ₦0 |     $0 |     3,000 |    100 |        1 |       1 |       5 |     1 |   7 days |        500 |
+| Starter |  ₦9,500 |     $7 |    10,000 |  1,000 |        3 |       2 |      10 |     3 |  30 days |      2,000 |
+| Growth  | ₦25,900 |    $19 |    50,000 |  5,000 |       10 |       5 |      25 |     5 |  90 days |     10,000 |
+| Scale   | ₦94,900 |    $69 |   200,000 | 20,000 |       25 |      15 |      60 |    10 | 180 days |     50,000 |
+
+4. **AI is metered separately** from email, with a monthly _upstream cost_
+   allowance per plan ($0.05 / $0.25 / $1.00 / $3.00) and no unlimited plan. One
+   AI credit is $0.001 of upstream cost, sold at 1,000 for $2. The control plane
+   holds a hard spending cap per organization. **None of this is built**: no
+   `ai_usage` table, no credit ledger, no allowance column, no metering path.
+5. **Overage is a top-up, not a subscription.** $0.45 / 1,000, $4.50 / 10,000,
+   $22.50 / 50,000 — ₦650 / ₦6,500 / ₦32,500.
+6. **Billing rail and cadence.** Paystack, 1.5% + ₦100 on local payments.
+   Monthly by default; a 10% annual discount starts _after_ launch. Quota
+   warnings at 80% and hard stop at 100%. Naira prices are reviewed quarterly
+   against a ₦1,357.50/USD planning rate. Paystack plan codes are
+   `PAYSTACK_PLAN_<TIER>`; `PAYSTACK_PLAN_PRO` is the Growth plan.
+7. **Existing Pro subscribers renew at the new price — owner decision,
+   2026-11-08.** $18 was a pre-launch figure. Pro subscribers are not re-priced
+   mid-term and are not charged retroactively; at their next renewal they pay
+   $19 (₦25,900 on the naira list) with notice first. `subscriptions` stores a
+   `planId` and provider ids and never an amount, so this is a Paystack plan at
+   $19 plus a switched env code, not a row migration.
+8. **Margins assume SES Essentials at $0.16 / 1,000 for every tier**, which is
+   an *assumption, not an invoice*. At full quota: Starter $7.00 − $1.60 − $0.18
+   − $0.25 = **$4.97 (71.0%)**; Growth $19 − $8.00 − $0.36 − $1.00 = **$9.72
+   (50.9%)**; Scale $69 − $32.00 − $1.12 − $3.00 = **$33.79 (48.3%)**. If
+   Calder is on the $0.10 à la carte rate instead, the same three tiers contribute
+   $5.57 / $12.72 / $45.79. One unread AWS invoice moves contribution by 47–100%
+   on the top tiers, so **0 of 8 verification items in the price book are closed**.
+
+**What changed in code.**
+
+- `packages/config/src/plan-limits.ts`: four-tier `COMMERCIAL_PLAN_ORDER`
+  (free, starter, pro, scale), `RETIRED_TIERS = ["premium"]`, new prices in
+  cents/kobo, new volumes and resource caps, Free's daily cap 500 → 100.
+- `apps/web/lib/{plans.ts,seo.ts}` and the pricing components: four cards, plan
+  ids `free/starter/growth/scale`, four comparison columns, both currencies
+  printed, FAQs rewritten for regional pricing.
+- `packages/db/src/seed.ts`: `plans.name` is now upserted alongside
+  `plan_prices`, so a renamed tier does not keep its old label in the database.
+- Dashboard control plane: tier pickers and labels say Free / Growth / Scale;
+  Scale is assignable again.
+
+**What did not change, deliberately.**
+
+- No enum migration. `growth` is not a database value; `pro` is.
+- No retroactive re-pricing. Pro subscribers move to $19 at the next renewal
+  with notice (7), never mid-term and never by a silent data change.
+- No AI metering, no overage top-ups, no annual discount: all three need schema
+  that does not exist yet.
+- **API-key allowances** in the price book (1 / 5 / 15 / 30) are not in the
+  catalogue: there is no per-plan API-key limit in the schema, so there is
+  nothing to enforce or print.
+- **Free keeps 500 inbound emails** although the price book grants inbound only
+  from Starter. **Confirmed 2026-11-08** as a deliberate exception: Calder's own
+  internal tenant runs on the free tier, so a zero would take the product's own
+  mailbox down.
+- **Paid-tier daily caps (1,000 / 5,000 / 20,000)** were not in the price book;
+  they are **confirmed as shipped** (2026-11-08): ten days of full-blast use at
+  each monthly volume, so a normal day never meets the cap.
+
+**Consequences.**
+
+- Two $2 products now exist: `CREDIT_PACKS` Small (1,000 sends) and 1,000 AI
+  credits. They must not ship unlabelled; the overage table and the prepaid
+  packs also overlap. Resolving that is a prerequisite for billing.
+- Checkout is still USD-only while the price book is regional. A Nigerian card
+  must be charged in naira, so paid checkout cannot be switched on until the
+  checkout path takes a currency per billing country.
+- The upgrade path is monotonic again: Free → Starter → Growth → Scale, with
+  Scale capped like every other plan. `upgradeTierFor` therefore returns a
+  pointer at every tier except the top one.
+- `PRD.md` §11 is updated in this revision. Still quoting the old three-plan
+  catalogue and need the same pass: `docs/API-LIMITS.md`, `docs/BILLING.md`,
+  `docs/LAUNCH-STATUS.md`, `docs/MVP-FEATURE-MATRIX.md`, `docs/ROADMAP.md`,
+  `docs/ROUND-4-HANDOFF.md`, `docs/INBOUND.md`. They are internal documents, not
+  customer surfaces, but a reader who trusts them will be wrong about what a
+  plan costs.
+
+## ADR-063 — Paystack cards only, priced in the workspace's currency (2026-11-08)
+
+**Context.** ADR-062 published two price lists — naira for Nigeria, dollars
+elsewhere — but checkout was still hard-wired to USD: `assertUsd()` refused every
+charge unless `PAYSTACK_USD_ENABLED=true`, and every `payments` row was written
+with `currency: "USD"`. That combination made a Nigerian customer's order
+impossible: the naira price exists in the catalogue and cannot be charged, while
+the dollar price requires a merchant capability that may not be enabled.
+
+The owner's constraint is narrow and useful: **card payments only, on the cards
+Paystack accepts** — Mastercard, Visa, Verve. No bank transfer, no USSD, no
+mobile money.
+
+**Decision.**
+
+1. **Card-only checkout.** `transaction/initialize` sends `channels: ["card"]`.
+   Every other Paystack channel is off, so the hosted page offers cards and
+   nothing else.
+2. **Currency comes from the workspace, not the request.** `organizations.country`
+   (ISO-3166 alpha-2) is the input to `currencyForCountry`: `NG` → naira, any
+   other declared country → dollars, and **no country on file → naira**, because
+   naira is the rail the merchant account can always settle and it is a
+   published price point rather than a conversion. The card is never inspected to
+   guess a currency; the browser cannot ask for one.
+3. **A Paystack plan is currency-specific**, so plan codes are
+   `PAYSTACK_PLAN_<TIER>_<CURRENCY>`: Starter, Pro (sold as Growth) and Scale,
+   each in NGN and USD. The un-suffixed `PAYSTACK_PLAN_<TIER>` is still read for
+   USD only. There is **no cross-currency fallback**: an NGN checkout with no
+   `_NGN` code fails with `plan_not_configured` rather than settling the dollar
+   plan at the wrong price.
+4. **Naira needs no capability switch.** `PAYSTACK_USD_ENABLED` now gates dollar
+   charges only; a naira charge needs nothing beyond the secret key.
+5. **Verification is still exact.** `assertPaymentMatches` compares amount _and_
+   currency against the `payments` row, and the row now stores the currency that
+   was actually quoted.
+6. **The control plane stops adding currencies together.** MRR, plan mix,
+   subscription rows and the 30-day collected figure are reported per price list;
+   the dollar figure is labelled as the dollar list. Before this, a naira
+   subscription was valued at the dollar list price — revenue the customer was
+   never charged.
+
+**What is still not sellable, and says so.**
+
+- **Credit packs and Daily Burst Passes have no naira price.** An NGN checkout for
+  either refuses with `price_not_configured`. They are also the two products the
+  price book replaces with naira overage top-ups; that work comes with the
+  top-up schema.
+- **No live charge has been made.** Nothing in the repository proves the merchant
+  account can settle dollars, or that Verve is enabled for this business. That
+  needs one real card.
+- A customer who has never declared a country is charged naira. Setting
+  `organizations.country` at signup is the fix, and it is not built yet.

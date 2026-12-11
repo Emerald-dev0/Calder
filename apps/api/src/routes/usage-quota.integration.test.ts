@@ -122,6 +122,9 @@ gate("usage, quota & env isolation (live Postgres)", async () => {
   }
 
   const FREE_LIMIT = PLAN_LIMITS.free.emailsPerMonth!;
+  // Free's daily cap is catalogue data (100 since ADR-062), so seed to one
+  // below it rather than hardcoding what it used to be.
+  const DAILY_CAP = PLAN_LIMITS.free.dailySendCap!;
 
   beforeAll(async () => {
     if (!(await reachable())) return;
@@ -200,7 +203,7 @@ gate("usage, quota & env isolation (live Postgres)", async () => {
     });
     await db.execute(sql`INSERT INTO emails (id, project_id, "from", "to", subject, text, status, env)
       SELECT ${rid("em_daily")} || '_' || g, ${projE}, 'seed@test.test', 'r@test.test', 'seed', 'x', 'failed', 'live'
-      FROM generate_series(1, 499) AS g`);
+      FROM generate_series(1, ${DAILY_CAP - 1}) AS g`);
 
     // Seed org A at the cap in ONE statement (not 5k round trips). Rows are
     // status 'sent' so the drain claims never touch them; acceptance-counts
@@ -254,12 +257,16 @@ gate("usage, quota & env isolation (live Postgres)", async () => {
       error: { code: string; details: { limit: number; usage: number; window: string } };
     };
     expect(body.error.code).toBe("plan_limit_reached");
-    expect(body.error.details).toMatchObject({ limit: 500, usage: 500, window: "daily" });
+    expect(body.error.details).toMatchObject({
+      limit: DAILY_CAP,
+      usage: DAILY_CAP,
+      window: "daily",
+    });
     const [row] = await getDb()
       .select({ value: count() })
       .from(emails)
       .where(eq(emails.projectId, projE));
-    expect(Number(row?.value)).toBe(500);
+    expect(Number(row?.value)).toBe(DAILY_CAP);
   });
 
   it("live send at the plan limit is refused with plan_limit_reached and persists nothing", async () => {

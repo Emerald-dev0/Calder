@@ -125,6 +125,11 @@ rewriting those before the product can send an email.
 
 ## Cutover checklist (once a dump exists)
 
+> Supabase specifically? `docs/RUNBOOK-supabase-cutover.md` is this checklist
+> with the four things that are easy to get wrong on that host spelled out:
+> the IPv6-only direct endpoint, 6543 versus 5432, matching the Postgres major
+> version, and the public schema Supabase exposes by default.
+
 1. Restore into the target: `pg_restore --no-owner --no-acl --no-tablespaces -d "$TARGET_SESSION_URL" calder-*.dump`.
 2. Row counts: compare per-table `count(*)` on source and target. Any mismatch is a failed restore, not a rounding error.
 3. Migration journal: `pnpm --filter @calder/db db:status` — the drizzle journal comes over in the dump.

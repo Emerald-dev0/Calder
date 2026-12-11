@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { fmtAgo, fmtInt, fmtMoney } from "@/lib/control/format";
 import { requireSection } from "@/lib/control/guard";
-import { organizationRows } from "@/lib/control/queries";
+import { formatByCurrency, organizationRows } from "@/lib/control/queries";
 import { planDisplayLabel } from "@calder/config";
 import { Badge, Empty, PageHeader, Panel, Stat } from "@/control/_components/ui";
 
@@ -40,8 +40,16 @@ export default async function OrganizationsPage({
         />
         <Stat
           label="MRR (filtered)"
-          value={fmtMoney(paying.reduce((n, o) => n + (o.monthlyCents ?? 0), 0))}
-          hint="NGN, active subscriptions"
+          value={formatByCurrency(
+            paying.reduce<Array<{ currency: string; cents: number }>>((acc, o) => {
+              if (!o.monthlyCents) return acc;
+              const hit = acc.find((a) => a.currency === o.currency);
+              if (hit) hit.cents += o.monthlyCents;
+              else acc.push({ currency: o.currency, cents: o.monthlyCents });
+              return acc;
+            }, [])
+          )}
+          hint="USD, active subscriptions"
         />
       </div>
 
@@ -66,11 +74,11 @@ export default async function OrganizationsPage({
             aria-label="Plan"
           >
             <option value="">All plans</option>
-            <option value="free">Beginner</option>
+            <option value="free">Free</option>
             <option value="starter">Starter</option>
-            <option value="pro">Pro</option>
+            <option value="pro">Growth</option>
+            <option value="scale">Scale</option>
             <option value="premium">Premium (retired)</option>
-            <option value="scale">Scale (retired)</option>
           </select>
           <button className="cp-btn primary" type="submit">
             Apply
@@ -122,7 +130,9 @@ export default async function OrganizationsPage({
                     <td className="mono" style={{ fontSize: 12.5, color: "var(--cp-muted)" }}>
                       {o.periodEnd ? new Date(o.periodEnd).toISOString().slice(0, 10) : "—"}
                     </td>
-                    <td className="cp-num">{o.monthlyCents ? fmtMoney(o.monthlyCents) : "—"}</td>
+                    <td className="cp-num">
+                      {o.monthlyCents ? fmtMoney(o.monthlyCents, o.currency) : "—"}
+                    </td>
                     <td className="mono" style={{ fontSize: 12.5, color: "var(--cp-muted)" }}>
                       {fmtAgo(new Date(o.createdAt))}
                     </td>

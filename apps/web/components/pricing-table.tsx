@@ -57,6 +57,7 @@ function PlanHead() {
               {p.price.USD}
               {p.volumeRaw !== null ? " / mo" : ""}
             </span>
+            <span className="cmp-price mono">{p.price.NGN} in Nigeria</span>
           </th>
         ))}
       </tr>

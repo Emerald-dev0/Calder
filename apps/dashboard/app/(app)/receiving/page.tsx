@@ -8,7 +8,7 @@ import {
   receivingDomains,
 } from "@calder/db";
 import { requireDashboardFeaturePage } from "../../../lib/feature-gate";
-import { getConfig } from "@calder/config";
+import { getConfig, planDisplayLabel } from "@calder/config";
 import { Inbox, Paperclip } from "lucide-react";
 import { getTenantContext, resolveProject } from "../../../lib/auth";
 import { ProjectPicker } from "../project-picker";
@@ -121,9 +121,7 @@ export default async function ReceivingPage({
               </span>
             </div>
             <div style={{ fontSize: 11, opacity: 0.6 }}>
-              {usage
-                ? `${usage.tier === "free" ? "Beginner" : usage.tier} · counts only received mail`
-                : ""}
+              {usage ? `${planDisplayLabel(usage.tier)} · counts only received mail` : ""}
             </div>
           </div>
           <div>
